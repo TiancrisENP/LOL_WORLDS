@@ -56,6 +56,10 @@ function authMessage(e: unknown) {
     return 'Añade este dominio en Firebase → Authentication → Settings → Authorized domains (localhost y tu URL de Vercel).'
   if (code === 'auth/operation-not-allowed')
     return 'Activa Email/Password, Google y Anonymous en Firebase Authentication.'
+  if (code === 'auth/configuration-not-found')
+    return 'Firebase Auth no está listo. En la consola: Authentication → Get started, activa Anonymous, Email/Password y Google. Las 6 variables de Vercel tienen que ser del mismo firebaseConfig.'
+  if (code.includes('api-key-not-valid'))
+    return 'La API key de Firebase no es válida. En Vercel pega el apiKey que empieza por AIza (Project settings → Your apps), sin comillas, y vuelve a desplegar.'
   return e instanceof Error ? e.message : 'No se pudo entrar'
 }
 
