@@ -40,20 +40,66 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   position: fixed;
   inset: 0;
   z-index: 0;
-  background:
-    linear-gradient(180deg, rgba(7, 10, 18, 0.38) 0%, rgba(7, 10, 18, 0.58) 42%, rgba(7, 10, 18, 0.9) 78%, #070a12 100%),
-    radial-gradient(900px 420px at 50% 6%, rgba(212, 175, 55, 0.2), transparent 58%),
-    url('/bg-worlds.jpg') center 28% / cover no-repeat,
-    var(--bg);
+  overflow: hidden;
+  pointer-events: none;
+  background: #050814;
 }
-.app-bg::before {
-  content: '';
+.app-bg-layer {
+  position: absolute;
+  object-fit: cover;
+  user-select: none;
+}
+.app-bg-champ {
+  left: -10%;
+  top: -6%;
+  width: 56%;
+  height: 118%;
+  opacity: 0.82;
+  object-position: 72% 28%;
+  filter: saturate(1.35) contrast(1.18) brightness(1.22);
+  mask-image: linear-gradient(90deg, black 48%, transparent 90%);
+  -webkit-mask-image: linear-gradient(90deg, black 48%, transparent 90%);
+}
+.app-bg-lift {
+  right: -8%;
+  top: 4%;
+  width: 54%;
+  height: 76%;
+  opacity: 0.52;
+  object-position: center 18%;
+  mask-image: linear-gradient(270deg, black 28%, transparent 86%);
+  -webkit-mask-image: linear-gradient(270deg, black 28%, transparent 86%);
+}
+.app-bg-t1 {
+  left: 22%;
+  bottom: -10%;
+  width: 68%;
+  height: 52%;
+  opacity: 0.38;
+  object-position: center 30%;
+  mask-image: linear-gradient(180deg, transparent 0%, black 32%, black 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, black 32%, black 70%, transparent 100%);
+}
+.app-bg-cup {
+  left: 50%;
+  top: -10%;
+  width: 78%;
+  height: 68%;
+  transform: translateX(-50%);
+  opacity: 0.9;
+  object-position: center 42%;
+  mask-image: radial-gradient(ellipse at 50% 48%, black 32%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 48%, black 32%, transparent 78%);
+}
+.app-bg-veil {
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 72%, transparent 28%, rgba(7, 10, 18, 0.72) 100%);
-  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(5, 8, 20, 0.28) 0%, rgba(5, 8, 20, 0.52) 46%, rgba(5, 8, 20, 0.94) 100%),
+    radial-gradient(900px 420px at 50% 8%, rgba(212, 175, 55, 0.16), transparent 58%),
+    radial-gradient(ellipse at 50% 70%, transparent 18%, rgba(5, 8, 20, 0.72) 100%);
 }
-.app-bg::after {
+.app-bg-veil::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -62,8 +108,7 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
     linear-gradient(90deg, rgba(255,255,255,0.012) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(circle at 50% 20%, black, transparent 70%);
-  opacity: 0.45;
-  pointer-events: none;
+  opacity: 0.35;
 }
 
 .shell {

@@ -26,7 +26,13 @@ export default function App() {
 
   return (
     <AuthProvider>
-      <div className="app-bg" />
+      <div className="app-bg" aria-hidden>
+        <img className="app-bg-layer app-bg-champ" src="/bg-champ.png" alt="" />
+        <img className="app-bg-layer app-bg-lift" src="/bg-lift.jpg" alt="" />
+        <img className="app-bg-layer app-bg-t1" src="/bg-t1.png" alt="" />
+        <img className="app-bg-layer app-bg-cup" src="/bg-cup.jpg" alt="" />
+        <div className="app-bg-veil" />
+      </div>
       <div className="shell">
         <header className="brand">
           <div>
