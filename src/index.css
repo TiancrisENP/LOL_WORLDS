@@ -670,6 +670,48 @@ input, select {
 }
 .series-hud b { color: var(--gold-2); font-family: var(--serif); letter-spacing: 0; }
 
+.champ-picker-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+.champ-picker-bar input {
+  flex: 1 1 180px;
+  min-width: 140px;
+  margin: 0;
+}
+.champ-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 6px;
+  max-height: 280px;
+  overflow: auto;
+  padding: 4px 2px 8px;
+}
+.champ-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line-2);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 5px 8px 5px 5px;
+  font-size: 12px;
+}
+.champ-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.champ-pick .champ-icon { width: 28px; height: 28px; border-radius: 6px; }
+.champ-pick.sig { border-color: rgba(212, 175, 55, 0.35); }
+.champ-pick.on { border-color: var(--gold); color: var(--gold-2); background: rgba(212, 175, 55, 0.12); }
+
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   border: 1px solid var(--line-2);

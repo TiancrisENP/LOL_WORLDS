@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { accountKind, useAuth } from './auth'
 import { champIcon } from './champIcon'
 import { clubsFromRuns, EXIT_LABEL, EXIT_ORDER, exitOfRecord } from './career'
-import { BOOTCAMP, CALL_INFO, FINISH_LABEL, PLAN_INFO, PREP_INFO, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
+import { ALL_CHAMPS, uniqueChamps } from './champs'
+import { BOOTCAMP, CALL_INFO, COACHES, FINISH_LABEL, PLAN_INFO, PREP_INFO, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
 import {
   formatKda,
   kdaRatio,
@@ -458,7 +459,9 @@ export function CoachScreen({ state, dispatch }: { state: GameState; dispatch: (
     <div className="panel">
       <div className="kicker">Cuerpo técnico</div>
       <h2>Quién sienta al banquillo</h2>
-      <p className="lead">Tu roster ya está. El coach decide si esto es dinastía, milagro o caos controlado.</p>
+      <p className="lead">
+        Tu roster ya está. El coach decide si esto es dinastía, milagro o caos controlado. Banco de {COACHES.length} técnicos de Worlds 2012–2025; salen tres.
+      </p>
       <RosterDock state={state} />
       <div className="note" style={{ marginBottom: 12 }}>
         {syn.notes.join(' · ')} · sinergia {syn.total > 0 ? '+' : ''}
@@ -525,6 +528,64 @@ function ChampIcon({ name }: { name: string }) {
         e.currentTarget.style.display = 'none'
       }}
     />
+  )
+}
+
+function ChampPicker({
+  title,
+  selected,
+  max,
+  pinned,
+  onToggle,
+}: {
+  title: string
+  selected: string[]
+  max: number
+  pinned: string[]
+  onToggle: (champ: string) => void
+}) {
+  const [q, setQ] = useState('')
+  const [tab, setTab] = useState<'sig' | 'all'>('all')
+  const pin = uniqueChamps(pinned)
+  const pinSet = new Set(pin)
+  const pool = uniqueChamps(tab === 'sig' ? pin : [...pin, ...ALL_CHAMPS])
+  const query = q.trim().toLowerCase()
+  const shown = query ? pool.filter((c) => c.toLowerCase().includes(query)) : pool
+
+  return (
+    <>
+      <h3 style={{ margin: '16px 0 8px' }}>
+        {title} ({selected.length}/{max})
+      </h3>
+      <div className="champ-picker-bar">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={`Buscar entre ${pool.length} campeones`}
+        />
+        <button type="button" className={`chip ${tab === 'sig' ? 'on' : ''}`} onClick={() => setTab('sig')}>
+          Firmas · {pin.length}
+        </button>
+        <button type="button" className={`chip ${tab === 'all' ? 'on' : ''}`} onClick={() => setTab('all')}>
+          Todos · {ALL_CHAMPS.length}
+        </button>
+      </div>
+      <div className="champ-grid">
+        {shown.map((c) => (
+          <button
+            key={c}
+            type="button"
+            className={`champ-pick ${selected.includes(c) ? 'on' : ''} ${pinSet.has(c) ? 'sig' : ''}`}
+            onClick={() => onToggle(c)}
+            title={c}
+          >
+            <ChampIcon name={c} />
+            <span>{c}</span>
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 ? <p className="note">Ningún campeón coincide.</p> : null}
+    </>
   )
 }
 
@@ -763,31 +824,21 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
               </button>
             ))}
           </div>
-          <h3 style={{ margin: '16px 0 8px' }}>Target bans ({series.bans.length}/3)</h3>
-          <div className="chips">
-            {bans.map((c) => (
-              <button
-                key={c}
-                className={`chip ${series.bans.includes(c) ? 'on' : ''}`}
-                onClick={() => dispatch({ type: 'TOGGLE_BAN', champ: c })}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-          <h3 style={{ margin: '16px 0 8px' }}>Blind picks ({series.picks.length}/5)</h3>
+          <ChampPicker
+            title="Target bans"
+            selected={series.bans}
+            max={3}
+            pinned={bans}
+            onToggle={(c) => dispatch({ type: 'TOGGLE_BAN', champ: c })}
+          />
+          <ChampPicker
+            title="Blind picks"
+            selected={series.picks}
+            max={5}
+            pinned={picks}
+            onToggle={(c) => dispatch({ type: 'TOGGLE_PICK', champ: c })}
+          />
           <p className="note">Si no eliges, el staff auto-pickea y pierdes filo.</p>
-          <div className="chips">
-            {picks.map((c) => (
-              <button
-                key={c}
-                className={`chip ${series.picks.includes(c) ? 'on' : ''}`}
-                onClick={() => dispatch({ type: 'TOGGLE_PICK', champ: c })}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
           <div className="row" style={{ marginTop: 16 }}>
             <button className="btn solid" onClick={() => dispatch({ type: 'CONFIRM_DRAFT' })}>
               Cerrar draft · entrar al mapa
