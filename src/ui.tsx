@@ -1,0 +1,400 @@
+import { FINISH_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
+import { overall } from './engine'
+import { usePlayerImage } from './usePlayerImage'
+import { useTeamLogo } from './useTeamLogo'
+import type { Finish, GameState, HistoricTeam, Player, Role, Stage } from './types'
+
+export const ROLE_COLOR: Record<Role, string> = {
+  TOP: '#e07060',
+  JGL: '#3dd68c',
+  MID: '#5b8cff',
+  ADC: '#f0c14b',
+  SUP: '#c084fc',
+}
+
+const ROLES: Role[] = ['TOP', 'JGL', 'MID', 'ADC', 'SUP']
+
+/** Blue-side laning spots on a bottom-left / top-right rift. */
+const BLUE_SPOT: Record<Role, { x: number; y: number }> = {
+  TOP: { x: 18, y: 22 },
+  JGL: { x: 31, y: 48 },
+  MID: { x: 40, y: 58 },
+  ADC: { x: 74, y: 82 },
+  SUP: { x: 58, y: 76 },
+}
+
+/** Red-side laning spots. */
+const RED_SPOT: Record<Role, { x: number; y: number }> = {
+  TOP: { x: 26, y: 12 },
+  JGL: { x: 70, y: 34 },
+  MID: { x: 58, y: 42 },
+  ADC: { x: 84, y: 70 },
+  SUP: { x: 76, y: 60 },
+}
+
+/** Single-team showcase: spread across the whole rift. */
+const SHOW_SPOT: Record<Role, { x: number; y: number }> = {
+  TOP: { x: 20, y: 24 },
+  JGL: { x: 32, y: 48 },
+  MID: { x: 48, y: 52 },
+  ADC: { x: 80, y: 80 },
+  SUP: { x: 62, y: 72 },
+}
+
+export const PHASES: { id: Stage | Stage[]; label: string }[] = [
+  { id: 'hub', label: 'Inicio' },
+  { id: ['draftTeam', 'draftPlayer'], label: 'Draft' },
+  { id: 'coach', label: 'Coach' },
+  { id: 'bootcamp', label: 'Bootcamp' },
+  { id: 'patch', label: 'Parche' },
+  { id: 'draw', label: 'Sorteo' },
+  { id: ['playin', 'swiss'], label: 'Swiss' },
+  { id: 'knockout', label: 'Playoffs' },
+  { id: ['champion', 'eliminated'], label: 'Copa' },
+]
+
+export function hashHue(s: string) {
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
+  return Math.abs(h) % 360
+}
+
+export function Avatar({
+  name,
+  year,
+  teamShort,
+  color,
+  role,
+  compact,
+  round,
+}: {
+  name: string
+  year?: number
+  teamShort?: string
+  color?: string
+  role?: Role
+  compact?: boolean
+  round?: boolean
+}) {
+  const hue = hashHue(name)
+  const initials = name.replace(/[^a-zA-Z]/g, '').slice(0, 2).toUpperCase() || name.slice(0, 2)
+  const photo = usePlayerImage(name, year, teamShort)
+  return (
+    <div
+      className={`avatar ${compact ? 'compact' : ''} ${round ? 'round' : ''}`}
+      style={{
+        background: `linear-gradient(160deg, hsl(${hue} 40% 28%), ${color ?? ROLE_COLOR[role ?? 'MID']} 140%)`,
+        color: '#fff6d8',
+        borderColor: color ?? ROLE_COLOR[role ?? 'MID'],
+      }}
+    >
+      <span aria-hidden={Boolean(photo.src)}>{initials}</span>
+      {photo.src ? (
+        <img
+          src={photo.src}
+          alt={name}
+          referrerPolicy="no-referrer"
+          onError={photo.onError}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+export function FinishBadge({ finish }: { finish: Finish }) {
+  return <span className={`badge badge-${finish}`}>{FINISH_LABEL[finish]}</span>
+}
+
+export function Crest({
+  short,
+  color,
+  name,
+  year,
+  compact,
+}: {
+  short: string
+  color: string
+  name?: string
+  year?: number
+  compact?: boolean
+}) {
+  const logo = useTeamLogo(name ?? short, short, year)
+  return (
+    <div
+      className={`crest ${compact ? 'compact' : ''}`}
+      style={{ background: color, borderColor: color }}
+    >
+      <span aria-hidden={Boolean(logo.src)}>{short.slice(0, 3)}</span>
+      {logo.src ? (
+        <img
+          src={logo.src}
+          alt={name ?? short}
+          referrerPolicy="no-referrer"
+          onError={logo.onError}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+export function Meter({ value }: { value: number }) {
+  return (
+    <div className="meter">
+      <i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </div>
+  )
+}
+
+export function roleMap(players: Player[]): Partial<Record<Role, Player>> {
+  const map: Partial<Record<Role, Player>> = {}
+  for (const p of players) map[p.role] = p
+  return map
+}
+
+const RIFT_MINIMAP =
+  'https://raw.communitydragon.org/latest/game/assets/maps/info/map11/2dlevelminimap_base_baron1.png'
+const RIFT_MINIMAP_FALLBACK =
+  'https://raw.communitydragon.org/13.24/game/assets/maps/info/map11/2dlevelminimap.png'
+
+function RiftArt() {
+  return (
+    <img
+      className="rift-art"
+      src={RIFT_MINIMAP}
+      alt=""
+      draggable={false}
+      onError={(e) => {
+        const img = e.currentTarget
+        if (img.src !== RIFT_MINIMAP_FALLBACK) img.src = RIFT_MINIMAP_FALLBACK
+      }}
+    />
+  )
+}
+
+function RiftPin({
+  role,
+  player,
+  x,
+  y,
+  size,
+  fog,
+  disabled,
+  onPick,
+}: {
+  role: Role
+  player?: Player | null
+  x: number
+  y: number
+  size: 'sm' | 'md' | 'lg'
+  fog?: boolean
+  disabled?: boolean
+  onPick?: () => void
+}) {
+  const color = ROLE_COLOR[role]
+  const compact = size !== 'lg'
+  const Tag = onPick ? 'button' : 'div'
+  const empty = !player
+  return (
+    <Tag
+      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''}`}
+      style={{ left: `${x}%`, top: `${y}%`, zIndex: Math.round(y) }}
+      title={player && !fog ? player.note : ROLE_LABEL[role]}
+      {...(onPick
+        ? { type: 'button' as const, disabled: disabled || empty }
+        : {})}
+      onClick={onPick && !empty && !disabled ? onPick : undefined}
+    >
+      {player && !fog ? (
+        <Avatar
+          name={player.name}
+          role={player.role}
+          year={player.year}
+          teamShort={player.teamShort}
+          compact={compact}
+          round
+        />
+      ) : (
+        <div className="rift-hole" style={{ borderColor: color, color }}>
+          {fog && player ? '?' : role}
+        </div>
+      )}
+      <span className="rift-tag">
+        {player && !fog ? player.name : empty ? 'Vacío' : ROLE_LABEL[role]}
+      </span>
+      {player && !fog ? (
+        <span className="rift-meta">
+          {player.teamShort} {player.year}
+        </span>
+      ) : null}
+    </Tag>
+  )
+}
+
+export function RiftMap({
+  blue,
+  red,
+  fogRed,
+  size = 'md',
+  onPick,
+  lockedRoles,
+}: {
+  blue?: Partial<Record<Role, Player | null | undefined>>
+  red?: Partial<Record<Role, Player | null | undefined>>
+  fogRed?: boolean
+  size?: 'sm' | 'md' | 'lg'
+  onPick?: (player: Player) => void
+  lockedRoles?: Partial<Record<Role, boolean>>
+}) {
+  const vs = Boolean(red)
+  const spots = vs ? BLUE_SPOT : SHOW_SPOT
+  return (
+    <div className={`rift rift-${size}`}>
+      <div className="rift-board">
+        <RiftArt />
+      </div>
+      {ROLES.map((role) => (
+        <RiftPin
+          key={`b-${role}`}
+          role={role}
+          player={blue?.[role]}
+          x={spots[role].x}
+          y={spots[role].y}
+          size={size}
+          disabled={Boolean(lockedRoles?.[role])}
+          onPick={onPick && blue?.[role] ? () => onPick(blue[role]!) : undefined}
+        />
+      ))}
+      {vs
+        ? ROLES.map((role) => (
+            <RiftPin
+              key={`r-${role}`}
+              role={role}
+              player={red?.[role]}
+              x={RED_SPOT[role].x}
+              y={RED_SPOT[role].y}
+              size={size}
+              fog={fogRed}
+            />
+          ))
+        : null}
+    </div>
+  )
+}
+
+export function RosterDock({ state }: { state: GameState }) {
+  return (
+    <div className="rift-wrap">
+      <RiftMap blue={state.roster} size="md" />
+    </div>
+  )
+}
+
+export function PhaseRail({ stage }: { stage: Stage }) {
+  return (
+    <div className="phase-rail">
+      {PHASES.map((p) => {
+        const ids = Array.isArray(p.id) ? p.id : [p.id]
+        const on = ids.includes(stage)
+        return (
+          <div key={p.label} className={`phase-pill ${on ? 'on' : ''}`}>
+            {p.label}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+export function TeamCard({
+  team,
+  onPick,
+}: {
+  team: HistoricTeam
+  onPick: () => void
+}) {
+  return (
+    <button className="team-card" onClick={onPick}>
+      <div className="team-head">
+        <Crest short={team.short} color={team.color} name={team.name} year={team.year} />
+        <div>
+          <div style={{ fontWeight: 700 }}>{team.name}</div>
+          <div className="meta">
+            {team.host} · {team.region}
+          </div>
+          <FinishBadge finish={team.finish} />
+        </div>
+      </div>
+      <div className="facts">
+        <span>{team.seed}</span>
+        <span>{team.record}</span>
+      </div>
+      <p className="path">{team.path}</p>
+      <p className="story">{team.story}</p>
+      <div className="honors">
+        {team.honors.slice(0, 3).map((h) => (
+          <span key={h} className="chip">
+            {h}
+          </span>
+        ))}
+      </div>
+      <div className="roster-mini">
+        {team.players.map((p) => (
+          <div key={p.id} title={p.note}>
+            <span className="role">{p.role} </span>
+            {p.name}
+            {p.award ? <em className="award-inline"> · {p.award}</em> : null}
+          </div>
+        ))}
+      </div>
+    </button>
+  )
+}
+
+export function PlayerCard({
+  player,
+  disabled,
+  onPick,
+}: {
+  player: Player
+  disabled?: boolean
+  onPick: () => void
+}) {
+  const o = Math.round(overall(player))
+  return (
+    <button className="player-card" onClick={onPick} disabled={disabled} style={{ opacity: disabled ? 0.45 : 1 }}>
+      <Avatar name={player.name} role={player.role} year={player.year} teamShort={player.teamShort} />
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+          <strong>{player.name}</strong>
+          <span style={{ color: ROLE_COLOR[player.role] }}>{player.role}</span>
+        </div>
+        <div className="meta" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <Crest name={player.team} short={player.teamShort} year={player.year} color={ROLE_COLOR[player.role]} compact />
+          {player.teamShort} {player.year} · {FINISH_LABEL[player.finish]} · OVR {o} · {STYLE_LABEL[player.style]}
+        </div>
+        {player.award ? <div className="award">{player.award}</div> : null}
+        <Meter value={(o - 70) * 3.2} />
+        <p className="story" style={{ margin: '6px 0 4px' }}>
+          {player.note}
+        </p>
+        <div className="stats">
+          <span>
+            Lane <b>{player.laning}</b>
+          </span>
+          <span>
+            Fight <b>{player.teamfight}</b>
+          </span>
+          <span>
+            Mech <b>{player.mechanics}</b>
+          </span>
+          <span>
+            Macro <b>{player.macro}</b>
+          </span>
+        </div>
+        <div className="meta" style={{ marginTop: 4 }}>
+          Pool: {player.champs.slice(0, 4).join(' · ')}
+        </div>
+      </div>
+    </button>
+  )
+}
