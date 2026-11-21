@@ -35,11 +35,14 @@ export default function App() {
       </div>
       <div className="shell">
         <header className="brand">
-          <div>
-            <div className="brand-title">
-              MAYHEM <span>DLE</span>
+          <div className="brand-mark">
+            <img className="brand-logo" src="/logo.jpg" alt="Mayhem DLE" />
+            <div>
+              <div className="brand-title">
+                MAYHEM <span>DLE</span>
+              </div>
+              <div className="brand-sub">Build the impossible roster</div>
             </div>
-            <div className="brand-sub">Build the impossible roster</div>
           </div>
           {state.stage !== 'hub' ? (
             <button className="btn ghost" onClick={() => dispatch({ type: 'TO_HUB' })}>
