@@ -59,6 +59,21 @@ export function pickN<T>(arr: T[], n: number, rng: () => number): T[] {
   return out
 }
 
+export function identityOf(player: Pick<Player, 'name'>): string {
+  return player.name.toLowerCase().replace(/[^a-z0-9]+/g, '')
+}
+
+export function variantYears(player: Pick<Player, 'name'>): number[] {
+  const key = identityOf(player)
+  return [
+    ...new Set(
+      TEAMS.flatMap((t) => t.players)
+        .filter((p) => identityOf(p) === key)
+        .map((p) => p.year),
+    ),
+  ].sort((a, b) => a - b)
+}
+
 export function overall(p: Player): number {
   const w =
     p.role === 'TOP'
@@ -208,9 +223,16 @@ function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n))
 }
 
+function openForRole(teams: HistoricTeam[], role: Role, used: Set<string>, locked: Set<string>) {
+  return teams.flatMap((t) =>
+    t.players.filter((p) => p.role === role && !used.has(p.id) && !locked.has(identityOf(p))),
+  )
+}
+
 function randomOpponent(
   rng: () => number,
   used: Set<string>,
+  locked: Set<string>,
   factor: number,
   label: string,
   threat: number,
@@ -219,15 +241,14 @@ function randomOpponent(
   const teams = pickN(pool.length ? pool : TEAMS, 5, rng)
   const players: Player[] = []
   for (const role of ROLES) {
-    const options = teams
-      .flatMap((t) => t.players.filter((p) => p.role === role && !used.has(p.id)))
-      .sort((a, b) => overall(b) - overall(a))
-    const fallback = TEAMS.flatMap((t) => t.players.filter((p) => p.role === role && !used.has(p.id)))
+    const options = openForRole(teams, role, used, locked).sort((a, b) => overall(b) - overall(a))
+    const fallback = openForRole(TEAMS, role, used, locked)
     const poolForRole = options.length ? options : fallback
     const window = threat >= 22 ? Math.min(2, poolForRole.length) : threat >= 14 ? Math.min(3, poolForRole.length) : poolForRole.length
     const p = poolForRole[Math.floor(rng() * Math.max(1, window))] ?? TEAMS[0].players.find((x) => x.role === role)!
     players.push(p)
     used.add(p.id)
+    locked.add(identityOf(p))
   }
   const coach = COACHES[Math.floor(rng() * COACHES.length)]
   const years = players.map((p) => p.year)
@@ -398,6 +419,7 @@ function applyBootcamp(state: GameState, id: string) {
 function buildTournament(state: GameState) {
   const rng = rngOf(state)
   const used = new Set([...rosterList(state).map((p) => p.id), ...state.usedTeamIds])
+  const locked = new Set(rosterList(state).map(identityOf))
   const mult = difficultyMult(state.difficulty)
   const prestige = prestigeOf(state)
   state.prestige = prestige
@@ -407,7 +429,7 @@ function buildTournament(state: GameState) {
 
   const queue: Matchup[] = []
   if (state.needsPlayin) {
-    const opp = randomOpponent(rng, used, 0.98 * mult, 'Play-In All-Stars', stageThreat('playin', state.difficulty))
+    const opp = randomOpponent(rng, used, locked, 0.98 * mult, 'Play-In All-Stars', stageThreat('playin', state.difficulty))
     queue.push({
       id: 'playin',
       label: 'Play-In · Eliminatoria',
@@ -425,7 +447,7 @@ function buildTournament(state: GameState) {
       id: `swiss-${i + 1}`,
       label: n,
       stage: 'swiss',
-      opponent: randomOpponent(rng, used, swissFactors[i], n, stageThreat('swiss', state.difficulty, i)),
+      opponent: randomOpponent(rng, used, locked, swissFactors[i], n, stageThreat('swiss', state.difficulty, i)),
       series: null,
       outcome: null,
     })
@@ -435,7 +457,7 @@ function buildTournament(state: GameState) {
     id: 'qf',
     label: 'Cuartos de final',
     stage: 'qf',
-    opponent: randomOpponent(rng, used, 1.14 * mult, 'Cuartos', stageThreat('qf', state.difficulty)),
+    opponent: randomOpponent(rng, used, locked, 1.14 * mult, 'Cuartos', stageThreat('qf', state.difficulty)),
     series: null,
     outcome: null,
   })
@@ -443,7 +465,7 @@ function buildTournament(state: GameState) {
     id: 'sf',
     label: 'Semifinal',
     stage: 'sf',
-    opponent: randomOpponent(rng, used, 1.2 * mult, 'Semifinal', stageThreat('sf', state.difficulty)),
+    opponent: randomOpponent(rng, used, locked, 1.2 * mult, 'Semifinal', stageThreat('sf', state.difficulty)),
     series: null,
     outcome: null,
   })
@@ -451,7 +473,7 @@ function buildTournament(state: GameState) {
     id: 'finals',
     label: 'GRAN FINAL',
     stage: 'finals',
-    opponent: randomOpponent(rng, used, 1.26 * mult, 'Final', stageThreat('finals', state.difficulty)),
+    opponent: randomOpponent(rng, used, locked, 1.26 * mult, 'Final', stageThreat('finals', state.difficulty)),
     series: null,
     outcome: null,
   })
@@ -1359,6 +1381,7 @@ export function reduce(state: GameState, action: Action): GameState {
       if (!team) return s
       const player = team.players.find((p) => p.id === action.id)
       if (!player || s.roster[player.role]) return s
+      if (rosterList(s).some((p) => identityOf(p) === identityOf(player))) return s
       s.roster[player.role] = player
       s.usedTeamIds.push(team.id)
       s.selectedDraftTeam = null

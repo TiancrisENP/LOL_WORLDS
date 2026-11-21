@@ -9,6 +9,7 @@ import {
   kdaRatio,
   mergeGameStats,
   overall,
+  identityOf,
   prestigeOf,
   recommendedPlan,
   roleOrderedStats,
@@ -436,13 +437,16 @@ export function DraftPlayer({ state, dispatch }: { state: GameState; dispatch: (
           <PlayerCard
             key={p.id}
             player={p}
-            disabled={Boolean(state.roster[p.role])}
+            disabled={
+              Boolean(state.roster[p.role]) ||
+              rosterList(state).some((r) => identityOf(r) === identityOf(p))
+            }
             onPick={() => dispatch({ type: 'PICK_PLAYER', id: p.id })}
           />
         ))}
       </div>
       <p className="note" style={{ marginTop: 12 }}>
-        Los roles ya ocupados quedan bloqueados. Piensa en sinergia de región, era y estilo.
+        Roles ocupados, bloqueados. Al fichar una era (Faker 2017, Uzi 2018…) esa identidad no puede salir en el equipo contrario, ni en otra versión de otro año.
       </p>
     </div>
   )

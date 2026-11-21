@@ -1,5 +1,5 @@
 import { FINISH_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
-import { overall } from './engine'
+import { overall, variantYears } from './engine'
 import { usePlayerImage } from './usePlayerImage'
 import { useTeamLogo } from './useTeamLogo'
 import type { Finish, GameState, HistoricTeam, Player, Role, Stage } from './types'
@@ -360,6 +360,7 @@ export function PlayerCard({
   onPick: () => void
 }) {
   const o = Math.round(overall(player))
+  const eras = variantYears(player)
   return (
     <button className="player-card" onClick={onPick} disabled={disabled} style={{ opacity: disabled ? 0.45 : 1 }}>
       <Avatar name={player.name} role={player.role} year={player.year} teamShort={player.teamShort} />
@@ -373,6 +374,11 @@ export function PlayerCard({
           {player.teamShort} {player.year} · {FINISH_LABEL[player.finish]} · OVR {o} · {STYLE_LABEL[player.style]}
         </div>
         {player.award ? <div className="award">{player.award}</div> : null}
+        {eras.length > 1 ? (
+          <div className="meta" style={{ marginTop: 4 }}>
+            Variante {player.year} · otras {eras.filter((y) => y !== player.year).join(' · ')} · al ficharlo, se bloquea en rivales
+          </div>
+        ) : null}
         <Meter value={(o - 70) * 3.2} />
         <p className="story" style={{ margin: '6px 0 4px' }}>
           {player.note}
