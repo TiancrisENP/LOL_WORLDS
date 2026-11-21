@@ -81,6 +81,20 @@ export function careerFromRuns(runs: RunRecord[]): CareerStats {
   return stats
 }
 
+export function clubsFromRuns(runs: RunRecord[]) {
+  const map = new Map<string, { name: string; tag: string; trophies: number; runs: number }>()
+  for (const run of runs) {
+    const name = run.teamName?.trim() || 'Mayhem'
+    const tag = (run.teamTag || 'MYM').slice(0, 4).toUpperCase()
+    const key = `${tag}|${name.toLowerCase()}`
+    const prev = map.get(key) ?? { name, tag, trophies: 0, runs: 0 }
+    prev.runs += 1
+    if (run.trophy) prev.trophies += 1
+    map.set(key, prev)
+  }
+  return [...map.values()].sort((a, b) => b.trophies - a.trophies || b.runs - a.runs)
+}
+
 function slimRun(run: RunRecord): RunRecord {
   return {
     ...run,

@@ -41,20 +41,28 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   inset: 0;
   z-index: 0;
   background:
-    radial-gradient(1200px 500px at 50% -10%, rgba(212, 175, 55, 0.16), transparent 55%),
-    radial-gradient(800px 600px at 100% 100%, rgba(91, 140, 255, 0.08), transparent 50%),
-    radial-gradient(700px 500px at 0% 80%, rgba(192, 132, 252, 0.07), transparent 50%),
+    linear-gradient(180deg, rgba(7, 10, 18, 0.38) 0%, rgba(7, 10, 18, 0.58) 42%, rgba(7, 10, 18, 0.9) 78%, #070a12 100%),
+    radial-gradient(900px 420px at 50% 6%, rgba(212, 175, 55, 0.2), transparent 58%),
+    url('/bg-worlds.jpg') center 28% / cover no-repeat,
     var(--bg);
+}
+.app-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 72%, transparent 28%, rgba(7, 10, 18, 0.72) 100%);
+  pointer-events: none;
 }
 .app-bg::after {
   content: '';
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    linear-gradient(rgba(255,255,255,0.012) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.012) 1px, transparent 1px);
   background-size: 48px 48px;
-  mask-image: radial-gradient(circle at 50% 20%, black, transparent 75%);
+  mask-image: radial-gradient(circle at 50% 20%, black, transparent 70%);
+  opacity: 0.45;
   pointer-events: none;
 }
 
@@ -111,7 +119,7 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   border-radius: 18px;
   padding: 22px;
   box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(14px);
 }
 .panel.tight { padding: 16px; }
 
@@ -611,6 +619,31 @@ input, select {
   font-size: 12px;
 }
 .chip.on { border-color: var(--gold); color: var(--gold-2); background: rgba(212,175,55,0.1); }
+
+.club-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.club-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line-2);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 12px 6px 8px;
+  font-size: 13px;
+}
+.club-chip b { font-family: var(--serif); letter-spacing: 0.04em; }
+.club-chip .meta { margin: 0; }
+.club-chip.on { border-color: var(--gold); background: rgba(212, 175, 55, 0.12); }
+.club-tag {
+  font-family: var(--serif);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--gold-2);
+  background: rgba(212, 175, 55, 0.14);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
 
 .hall { display: grid; gap: 8px; margin-top: 12px; }
 .hall-item {

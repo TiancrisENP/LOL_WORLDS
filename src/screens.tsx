@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { accountKind, useAuth } from './auth'
 import { champIcon } from './champIcon'
-import { EXIT_LABEL, EXIT_ORDER, exitOfRecord } from './career'
+import { clubsFromRuns, EXIT_LABEL, EXIT_ORDER, exitOfRecord } from './career'
 import { BOOTCAMP, CALL_INFO, FINISH_LABEL, PLAN_INFO, PREP_INFO, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
 import {
   formatKda,
@@ -13,6 +13,8 @@ import {
   recommendedPlan,
   roleOrderedStats,
   rosterList,
+  loadClub,
+  saveClub,
   shareText,
   suggestedBans,
   suggestedPicks,
@@ -55,11 +57,30 @@ export function Hub({
   const [color, setColor] = useState(COLORS[0])
   const [identity, setIdentity] = useState<Style>('tempo')
   const [difficulty, setDifficulty] = useState<GameState['difficulty']>('classic')
+  const [clubReady, setClubReady] = useState(false)
   const kind = accountKind(user)
   const guest = kind === 'guest'
+  const clubs = clubsFromRuns(runs)
   useEffect(() => {
     if (user && !user.isAnonymous) setMailOpen(false)
   }, [user])
+  useEffect(() => {
+    const saved = loadClub()
+    if (saved) {
+      setName(saved.name)
+      setTag(saved.tag)
+      if (COLORS.includes(saved.color)) setColor(saved.color)
+      if (STYLES.includes(saved.identity)) setIdentity(saved.identity)
+      if (saved.difficulty === 'classic' || saved.difficulty === 'veteran' || saved.difficulty === 'chaos') {
+        setDifficulty(saved.difficulty)
+      }
+    }
+    setClubReady(true)
+  }, [])
+  useEffect(() => {
+    if (!clubReady) return
+    saveClub({ name, tag, color, identity, difficulty })
+  }, [clubReady, name, tag, color, identity, difficulty])
   const label = guest ? 'Invitado' : user?.displayName || user?.email || 'Cuenta'
   const kindLabel = kind === 'guest' ? 'Invitado' : kind === 'google' ? 'Google' : kind === 'email' ? 'Correo' : configured ? 'Sin sesión' : 'Local'
 
@@ -300,6 +321,32 @@ export function Hub({
       <div className="panel" style={{ marginTop: 16 }}>
         <div className="kicker">Salón de la fama</div>
         <h2>{user ? 'Tu carrera' : 'Campañas en este navegador'}</h2>
+        {clubs.length > 0 ? (
+          <>
+            <p className="lead" style={{ marginBottom: 0 }}>
+              Nombres de club que ya has usado. Tócalos para volver a cargarlos.
+            </p>
+            <div className="club-row">
+              {clubs.map((club) => (
+                <button
+                  key={`${club.tag}-${club.name}`}
+                  className={`club-chip ${club.name === name && club.tag === tag ? 'on' : ''}`}
+                  onClick={() => {
+                    setName(club.name)
+                    setTag(club.tag)
+                    setOpen(true)
+                  }}
+                >
+                  <span className="club-tag">{club.tag}</span>
+                  <b>{club.name}</b>
+                  <span className="meta">
+                    {club.runs} · {club.trophies} copas
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        ) : null}
         {runs.length === 0 ? (
           <p className="lead">Todavía no hay copas. La primera queda grabada aquí.</p>
         ) : (
