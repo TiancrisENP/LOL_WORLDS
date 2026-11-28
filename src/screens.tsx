@@ -262,7 +262,7 @@ export function Hub({
           ['04 Parche', 'El meta decide qué champion pools duelen de verdad.'],
           ['05 Campamento', 'Antes de cada serie: scout, descanso, scrim, VOD o hype.'],
           ['06 Serie', 'Lado, funnel, shotcaller, bans y una llamada táctica a minuto 20.'],
-          ['Carrera', 'Tú eres el jugador: región, draft de club, años, títulos y Worlds.'],
+          ['Carrera', 'Tú eres el jugador: región, draft, Spring, MSI, Summer y Worlds mapa a mapa.'],
         ].map(([t, d]) => (
           <div key={t}>
             <b>{t}</b>

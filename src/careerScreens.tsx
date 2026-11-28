@@ -5,13 +5,17 @@ import {
   STAT_LABEL,
   careerOvr,
   careerRail,
+  careerRecapText,
+  careerSummary,
   careerTotals,
   ovrLabel,
+  seriesNeed,
   type CareerAction,
   type CareerClub,
   type CareerPlan,
   type CareerState,
   type SeasonLog,
+  type WorldsSeries,
 } from './careerSim'
 import { REGION_LABEL, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
 import { Avatar, Crest } from './ui'
@@ -191,7 +195,7 @@ function CareerTable({ state }: { state: CareerState }) {
 }
 
 function Rail({ stage }: { stage: CareerState['stage'] }) {
-  const steps: CareerState['stage'][] = ['create', 'legends', 'offer', 'season', 'worlds', 'decision', 'retired']
+  const steps: CareerState['stage'][] = ['create', 'legends', 'offer', 'spring', 'msi', 'summer', 'worlds', 'decision', 'retired']
   return (
     <div className="phase-rail">
       {steps.map((id) => (
@@ -214,8 +218,8 @@ function Create({ dispatch }: { dispatch: (a: CareerAction) => void }) {
       <div className="kicker">Simulador de carrera</div>
       <h2>Tu carta, tu región, tu lane</h2>
       <p className="lead">
-        Empiezas a los 18. Un club te draftea. Simulas años, coleccionas títulos y, si clasificas, juegas Worlds.
-        Las decisiones de off-season suben el OVR — hasta que el techo o la edad dicen basta.
+        Empiezas a los 18. Un club te draftea. Cada año es Spring, MSI si clasificas, Summer y Worlds mapa a mapa.
+        El OVR se mueve con el split, el KDA y los títulos.
       </p>
       <div className="form" style={{ marginTop: 16 }}>
         <div className="grid-2">
@@ -357,13 +361,24 @@ function ClubOffer({ club, onPick }: { club: CareerClub; onPick: () => void }) {
 function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
   const you = state.you
   if (!you || !state.club) return null
+  const spring = state.stage === 'spring' || state.stage === 'season'
+  const last = state.lastSeason
   return (
     <div className="panel">
       <YouCard state={state} />
       <CareerTable state={state} />
+      <div className="kicker" style={{ marginTop: 16 }}>
+        {spring ? `${state.region} Spring ${state.year}` : `${state.region} Summer ${state.year}`}
+      </div>
+      <h2>{spring ? 'Simula el split de primavera' : 'Simula el split de verano'}</h2>
+      <p className="lead">
+        {spring
+          ? '18 partidas de liga. Si acabas arriba, MSI es temporada propia y se juega mapa a mapa.'
+          : `Spring fue ${last?.spring.finish ?? '—'}${last?.msi ? ` · MSI ${last.msi}` : ''}. Un Summer fuerte te mete en Worlds.`}
+      </p>
       <div className="row" style={{ marginTop: 14 }}>
-        <button className="btn solid" onClick={() => dispatch({ type: 'SIM_YEAR' })}>
-          Simular {state.year}
+        <button className="btn solid" onClick={() => dispatch({ type: 'SIM_SPLIT' })}>
+          Simular {spring ? 'Spring' : 'Summer'} {state.year}
         </button>
         {state.age >= 27 ? (
           <button className="btn ghost" onClick={() => dispatch({ type: 'RETIRE' })}>
@@ -375,24 +390,51 @@ function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: Car
   )
 }
 
-function WorldsDesk({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
-  const series = state.worlds[state.worldsIndex]
-  const swiss = state.worlds[0]
+function SeriesPath({ list, index }: { list: WorldsSeries[]; index: number }) {
+  return (
+    <div className="series-path">
+      {list.map((s, i) => (
+        <span
+          key={s.id}
+          className={`series-chip ${s.result === 'win' ? 'win' : s.result === 'loss' ? 'loss' : i === index ? 'on' : ''}`}
+        >
+          {s.label}
+          {s.result ? ` ${s.playerScore}-${s.enemyScore}` : i === index ? ' · ahora' : ''}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function IntlDesk({
+  state,
+  dispatch,
+  kind,
+}: {
+  state: CareerState
+  dispatch: (a: CareerAction) => void
+  kind: 'msi' | 'worlds'
+}) {
+  const list = kind === 'msi' ? state.msi : state.worlds
+  const index = kind === 'msi' ? state.msiIndex : state.worldsIndex
+  const series = list[index]
   if (!series) return null
+  const need = seriesNeed(series)
+  const mapNo = series.playerScore + series.enemyScore + 1
   return (
     <div className="panel">
       <YouCard state={state} />
       <CareerTable state={state} />
       <div className="kicker" style={{ marginTop: 16 }}>
-        Worlds {state.year}
+        {kind === 'msi' ? 'MSI' : 'Worlds'} {state.year}
       </div>
       <h2>
         {series.label} vs {series.opponent}
       </h2>
       <p className="lead">
-        Swiss ya está: {swiss.playerScore}-{swiss.enemyScore} contra {swiss.oppShort}. Ahora el knockout es tuyo. El
-        plan mueve el Bo5.
+        Bo{series.bestOf} · mapa {mapNo} · primero a {need}. El plan vale para este mapa, no para toda la serie.
       </p>
+      <SeriesPath list={list} index={index} />
       <div className="scoreboard">
         <div>
           <div className="meta">{state.club?.short}</div>
@@ -406,7 +448,7 @@ function WorldsDesk({ state, dispatch }: { state: CareerState; dispatch: (a: Car
       </div>
       <div className="grid-3">
         {PLANS.map((p) => (
-          <button key={p.id} className="choice" onClick={() => dispatch({ type: 'WORLDS_PLAN', plan: p.id })}>
+          <button key={p.id} className="choice" onClick={() => dispatch({ type: 'PLAY_MAP', plan: p.id })}>
             <h3>{p.title}</h3>
             <p className="note">{p.blurb}</p>
           </button>
@@ -428,7 +470,7 @@ function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: C
       <h2>{last ? `${last.orgShort}: ${last.summer.finish}` : 'Mercado'}</h2>
       {last ? (
         <p className="lead">
-          Spring {last.spring.finish} · Summer {last.summer.finish} · Worlds: {last.worlds}
+          Spring {last.spring.finish} · MSI {last.msi ?? '—'} · Summer {last.summer.finish} · Worlds {last.worlds}
           {last.ovrDelta >= 0 ? ` · OVR +${last.ovrDelta.toFixed(1)}` : ` · OVR ${last.ovrDelta.toFixed(1)}`}
         </p>
       ) : null}
@@ -476,20 +518,128 @@ function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: C
   )
 }
 
+function RecapStat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="career-stat">
+      <b>{value}</b>
+      <span>{label}</span>
+    </div>
+  )
+}
+
+function PalmaresList({
+  title,
+  items,
+  kind,
+}: {
+  title: string
+  items: { year: number; name: string; org: string }[]
+  kind: 'worlds' | 'msi' | 'split'
+}) {
+  return (
+    <div className="palmares-block">
+      <div className="kicker">
+        {title} · {items.length}
+      </div>
+      {items.length ? (
+        <ul className="palmares">
+          {items.map((t, i) => (
+            <li key={`${t.name}-${t.year}-${i}`}>
+              <TitleMini name={kind === 'worlds' ? 'Worlds' : kind === 'msi' ? 'MSI' : t.name} />
+              <b>{t.year}</b>
+              <span>{t.name}</span>
+              <em>{t.org}</em>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="note palmares-empty">Sin títulos</p>
+      )}
+    </div>
+  )
+}
+
 function Retired({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
   const you = state.you
+  const recap = careerSummary(state)
+  const text = careerRecapText(state)
+  const legend = recap.worlds.length >= 1
   return (
-    <div className="panel ending">
-      <div className="kicker">Fin de carrera</div>
-      <h2>{state.verdict}</h2>
-      <p className="lead">
-        {you?.name} · {state.history.length} temporadas · pico {ovrLabel(state.peak)} OVR
-      </p>
-      <YouCard state={state} />
+    <div className={`panel ending career-end ${legend ? 'champion' : ''}`}>
+      <div className="career-end-hero">
+        <div className="kicker">Fin de carrera · {recap.fromYear}–{recap.toYear}</div>
+        {legend ? <div className="ending-cup" aria-hidden>🏆</div> : null}
+        <h2>{state.verdict}</h2>
+        <p className="lead">
+          {you?.name} · {you ? ROLE_LABEL[you.role] : ''} · {REGION_LABEL[state.region]} · #{state.jersey}
+        </p>
+        <YouCard state={state} />
+      </div>
+
+      <div className="career-statgrid">
+        <RecapStat value={String(recap.years)} label="Temporadas" />
+        <RecapStat value={String(recap.peak)} label="Pico OVR" />
+        <RecapStat value={recap.kda.toFixed(2)} label="KDA" />
+        <RecapStat value={String(recap.games)} label="Partidas" />
+        <RecapStat value={`${recap.kills}/${recap.deaths}/${recap.assists}`} label="K / D / A" />
+        <RecapStat value={String(recap.worlds.length)} label="Worlds" />
+        <RecapStat value={String(recap.msi.length)} label="MSI" />
+        <RecapStat value={String(recap.splits.length)} label="Splits" />
+      </div>
+
+      <div className="career-intl">
+        <div>
+          <div className="kicker">Worlds</div>
+          <p>
+            {recap.worldsApps} veces · mejor {recap.worldsBest ?? 'no clasificó'}
+          </p>
+        </div>
+        <div>
+          <div className="kicker">MSI</div>
+          <p>
+            {recap.msiApps} veces · mejor {recap.msiBest ?? 'no clasificó'}
+          </p>
+        </div>
+        <div>
+          <div className="kicker">Mejor año</div>
+          <p>
+            {recap.bestYear
+              ? `${recap.bestYear.year} ${recap.bestYear.orgShort} · ${ovrLabel(recap.bestYear.ovr)} OVR`
+              : '—'}
+          </p>
+        </div>
+      </div>
+
+      <h3 className="career-end-title">Palmarés</h3>
+      <div className="palmares-grid">
+        <PalmaresList title="Worlds" items={recap.worlds} kind="worlds" />
+        <PalmaresList title="MSI" items={recap.msi} kind="msi" />
+        <PalmaresList title="Ligas" items={recap.splits} kind="split" />
+      </div>
+
+      <h3 className="career-end-title">Clubes</h3>
+      <div className="career-clubs">
+        {recap.clubs.map((c) => (
+          <div key={c.short} className="career-club-chip">
+            <Crest short={c.short} color={c.color} name={c.name} compact />
+            <span>
+              {c.name} · {c.years} {c.years === 1 ? 'año' : 'años'}
+            </span>
+          </div>
+        ))}
+      </div>
+
+      <h3 className="career-end-title">Temporada a temporada</h3>
       <CareerTable state={state} />
-      <button className="btn solid" style={{ marginTop: 16 }} onClick={() => dispatch({ type: 'BEGIN' })}>
-        Nueva carrera
-      </button>
+
+      <div className="row" style={{ marginTop: 16 }}>
+        <button className="btn" onClick={() => void navigator.clipboard.writeText(text)}>
+          Copiar resumen
+        </button>
+        <button className="btn solid" onClick={() => dispatch({ type: 'BEGIN' })}>
+          Nueva carrera
+        </button>
+      </div>
     </div>
   )
 }
@@ -507,8 +657,11 @@ export function CareerMode({
       {state.stage === 'create' ? <Create dispatch={dispatch} /> : null}
       {state.stage === 'legends' ? <Legends state={state} dispatch={dispatch} /> : null}
       {state.stage === 'offer' ? <Offer state={state} dispatch={dispatch} /> : null}
-      {state.stage === 'season' ? <SeasonDesk state={state} dispatch={dispatch} /> : null}
-      {state.stage === 'worlds' ? <WorldsDesk state={state} dispatch={dispatch} /> : null}
+      {state.stage === 'season' || state.stage === 'spring' || state.stage === 'summer' ? (
+        <SeasonDesk state={state} dispatch={dispatch} />
+      ) : null}
+      {state.stage === 'msi' ? <IntlDesk state={state} dispatch={dispatch} kind="msi" /> : null}
+      {state.stage === 'worlds' ? <IntlDesk state={state} dispatch={dispatch} kind="worlds" /> : null}
       {state.stage === 'decision' ? <DecisionDesk state={state} dispatch={dispatch} /> : null}
       {state.stage === 'retired' ? <Retired state={state} dispatch={dispatch} /> : null}
     </>

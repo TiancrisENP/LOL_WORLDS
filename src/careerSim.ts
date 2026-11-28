@@ -2,7 +2,18 @@ import { REGION_LABEL, ROLE_LABEL, TEAMS } from './data'
 import { identityOf, mulberry32, pickN } from './engine'
 import type { Player, Region, Role, Style } from './types'
 
-export type CareerStage = 'idle' | 'create' | 'legends' | 'offer' | 'season' | 'worlds' | 'decision' | 'retired'
+export type CareerStage =
+  | 'idle'
+  | 'create'
+  | 'legends'
+  | 'offer'
+  | 'season'
+  | 'spring'
+  | 'msi'
+  | 'summer'
+  | 'worlds'
+  | 'decision'
+  | 'retired'
 export type CareerStat = 'laning' | 'teamfight' | 'mechanics' | 'macro' | 'mentality'
 export type CareerPlan = 'early' | 'scaling' | 'flex'
 export type ClubTier = 'academy' | 'mid' | 'elite'
@@ -63,6 +74,7 @@ export interface SeasonLog {
   ovrDelta: number
   spring: SplitResult
   summer: SplitResult
+  msi: string | null
   worlds: string | null
   titles: string[]
   games: number
@@ -100,6 +112,8 @@ export interface CareerState {
   history: SeasonLog[]
   lastSeason: SeasonLog | null
   form: number
+  msi: WorldsSeries[]
+  msiIndex: number
   worlds: WorldsSeries[]
   worldsIndex: number
   decisionOptions: CareerDecision[]
@@ -140,6 +154,14 @@ export const CAREER_CLUBS: CareerClub[] = [
   { id: '100', name: '100 Thieves', short: '100', region: 'LCS', power: 67, color: '#ff4655', tier: 'academy' },
 ]
 
+const ROLE_LINE: Record<Role, { k: number; d: number; a: number }> = {
+  TOP: { k: 2.6, d: 2.7, a: 5.4 },
+  JGL: { k: 2.4, d: 2.6, a: 8.4 },
+  MID: { k: 3.5, d: 2.5, a: 6.4 },
+  ADC: { k: 3.9, d: 2.3, a: 5.8 },
+  SUP: { k: 0.9, d: 2.8, a: 11.4 },
+}
+
 const ROLE_CHAMPS: Record<Role, string[]> = {
   TOP: ['Aatrox', 'Camille', 'Jax', "K'Sante", 'Jayce', 'Gnar', 'Renekton', 'Ornn'],
   JGL: ['Lee Sin', 'Vi', 'Sejuani', 'Viego', 'Elise', 'Xin Zhao', 'Maokai', 'Nidalee'],
@@ -154,7 +176,7 @@ const NICKS = [
   'Brine', 'Cinder', 'Dusk', 'Fable', 'Gleam', 'Haze', 'Ivory', 'Jolt', 'Knell', 'Lumen',
 ]
 
-const REGION_FLOOR: Record<Region, number> = { LCK: 78, LPL: 77, LEC: 72, LCS: 71, PCS: 68, LMS: 68, INT: 70 }
+const REGION_FLOOR: Record<Region, number> = { LCK: 74, LPL: 73, LEC: 70, LCS: 69, PCS: 66, LMS: 66, INT: 68 }
 
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n))
@@ -275,7 +297,7 @@ function teamPower(state: CareerState) {
   if (!state.you || !state.club) return 60
   const you = careerOvr(state.you)
   const mates = state.teammates.reduce((s, p) => s + careerOvr(p), 0) / Math.max(1, state.teammates.length)
-  return state.club.power * 0.46 + you * 0.32 + mates * 0.22 + state.form * 0.8
+  return state.club.power * 0.58 + you * 0.25 + mates * 0.17 + state.form * 0.8
 }
 
 function simSplit(power: number, floor: number, rng: () => number): SplitResult {
@@ -284,14 +306,14 @@ function simSplit(power: number, floor: number, rng: () => number): SplitResult 
   const p = 1 / (1 + Math.exp(-(power - floor) / 6.2))
   for (let i = 0; i < games; i++) if (rng() < p) wins += 1
   const losses = games - wins
-  const champion = wins >= 14 && rng() < p + 0.08
+  const champion = wins >= 13 && rng() < p + 0.08
   const finish = champion
     ? 'Campeón'
-    : wins >= 13
+    : wins >= 12
       ? 'Finalista'
-      : wins >= 11
+      : wins >= 10
         ? 'Semis'
-        : wins >= 9
+        : wins >= 8
           ? 'Playoffs'
           : 'Fuera'
   return { wins, losses, finish, champion }
@@ -303,54 +325,46 @@ function worldsQualify(region: Region, summer: SplitResult, spring: SplitResult)
   return summer.finish === 'Campeón' || summer.finish === 'Finalista'
 }
 
+function msiQualify(_region: Region, spring: SplitResult) {
+  return spring.finish !== 'Fuera'
+}
+
+function emptySplit(): SplitResult {
+  return { wins: 0, losses: 0, finish: 'Pendiente', champion: false }
+}
+
 function worldOpp(state: CareerState, minPower: number) {
   const rng = rngOf(state)
   const pool = CAREER_CLUBS.filter((c) => c.id !== state.club?.id && c.power >= minPower - 8)
   return pool[Math.floor(rng() * pool.length)] ?? CAREER_CLUBS[0]
 }
 
-function buildWorlds(state: CareerState, power: number): WorldsSeries[] {
-  const swiss = worldOpp(state, 80)
-  const qf = worldOpp(state, 84)
-  const sf = worldOpp(state, 88)
-  const fi = worldOpp(state, 92)
-  const pSwiss = 1 / (1 + Math.exp(-(power - swiss.power) / 7))
-  const rng = rngOf(state)
-  let sw = 0
-  let sl = 0
-  while (sw < 3 && sl < 3) {
-    if (rng() < pSwiss) sw += 1
-    else sl += 1
-  }
-  const swissWin = sw >= 3
-  const series: WorldsSeries[] = [
-    {
-      id: 'swiss',
-      label: 'Swiss',
-      opponent: swiss.name,
-      oppShort: swiss.short,
-      power: swiss.power,
-      bestOf: 1,
-      playerScore: sw,
-      enemyScore: sl,
-      result: swissWin ? 'win' : 'loss',
-    },
-  ]
-  if (!swissWin) return series
-  series.push(makeKo('qf', 'Cuartos', qf))
-  series.push(makeKo('sf', 'Semifinal', sf))
-  series.push(makeKo('finals', 'Final', fi))
+function buildWorlds(state: CareerState, needPlayIn: boolean): WorldsSeries[] {
+  const series: WorldsSeries[] = []
+  if (needPlayIn) series.push(makeKo('playin', 'Play-In', worldOpp(state, 74), 5))
+  series.push(makeKo('swiss', 'Swiss', worldOpp(state, 80), 5))
+  series.push(makeKo('qf', 'Cuartos', worldOpp(state, 84), 5))
+  series.push(makeKo('sf', 'Semifinal', worldOpp(state, 88), 5))
+  series.push(makeKo('finals', 'Final', worldOpp(state, 92), 5))
   return series
 }
 
-function makeKo(id: string, label: string, club: CareerClub): WorldsSeries {
+function buildMsi(state: CareerState): WorldsSeries[] {
+  return [
+    makeKo('rumble', 'Rumble', worldOpp(state, 82), 3),
+    makeKo('sf', 'Semifinal', worldOpp(state, 86), 5),
+    makeKo('finals', 'Final', worldOpp(state, 90), 5),
+  ]
+}
+
+function makeKo(id: string, label: string, club: CareerClub, bestOf: 1 | 3 | 5 = 5): WorldsSeries {
   return {
     id,
     label,
     opponent: club.name,
     oppShort: club.short,
     power: club.power,
-    bestOf: 5,
+    bestOf,
     playerScore: 0,
     enemyScore: 0,
     result: null,
@@ -358,11 +372,11 @@ function makeKo(id: string, label: string, club: CareerClub): WorldsSeries {
 }
 
 function ageGrowth(age: number) {
-  if (age <= 20) return 2.6
-  if (age <= 23) return 1.7
-  if (age <= 26) return 0.55
-  if (age <= 28) return -0.6
-  return -2.4
+  if (age <= 20) return 4.4
+  if (age <= 23) return 3.1
+  if (age <= 26) return 1.4
+  if (age <= 28) return -0.2
+  return -1.8
 }
 
 function applyOvr(state: CareerState, delta: number) {
@@ -371,7 +385,7 @@ function applyOvr(state: CareerState, delta: number) {
   const room = state.potential - before
   let raw = delta
   if (raw > 0) {
-    const taper = room <= 0 ? 0 : clamp(room / 8, 0.12, 1)
+    const taper = room <= 0 ? 0 : clamp(room / 14, 0.4, 1)
     raw = Math.min(raw * taper, Math.max(0, room))
   }
   const per = raw / 5
@@ -384,63 +398,104 @@ function applyOvr(state: CareerState, delta: number) {
 }
 
 function splitGrade(finish: string) {
-  if (finish === 'Campeón') return 2.6
-  if (finish === 'Finalista') return 1.7
-  if (finish === 'Semis') return 1
-  if (finish === 'Playoffs') return 0.45
-  return -0.55
+  if (finish === 'Campeón') return 3.4
+  if (finish === 'Finalista') return 2.2
+  if (finish === 'Semis') return 1.4
+  if (finish === 'Playoffs') return 0.7
+  return -0.15
 }
 
-function seasonDelta(
-  state: CareerState,
-  spring: SplitResult,
-  summer: SplitResult,
-  box: { kills: number; deaths: number; assists: number; games: number },
-  titles: string[],
-) {
-  const wins = spring.wins + summer.wins
-  const winP = wins / 36
-  const kda = (box.kills + box.assists) / Math.max(1, box.deaths)
-  const winN = (winP - 0.48) * 7
-  const kdaN = clamp((kda - 2.15) * 1.35, -2.2, 3.2)
-  const finishN = splitGrade(spring.finish) * 0.4 + splitGrade(summer.finish) * 0.55
-  const cups = titles.reduce((n, t) => n + (t === 'Worlds' ? 2.5 : t === 'MSI' ? 1.5 : 1.15), 0)
+function splitDelta(state: CareerState, split: SplitResult) {
+  const games = split.wins + split.losses
+  const winP = games ? split.wins / games : 0
+  const winN = (winP - 0.4) * 4.5
   const hard = REGION_FLOOR[state.region] >= 76
-  const regionN = hard ? (winP >= 0.5 ? 0.7 : winP < 0.38 ? -0.35 : 0.15) : 0
-  return ageGrowth(state.age) + winN + kdaN + finishN + cups + regionN + state.form * 0.18
+  const regionN = hard ? (winP >= 0.5 ? 0.5 : winP < 0.38 ? -0.1 : 0.15) : 0.12
+  return clamp(
+    ageGrowth(state.age) * 0.5 + winN + splitGrade(split.finish) * 0.85 + regionN + state.form * 0.12,
+    -2.2,
+    5.2,
+  )
+}
+
+function kdaDelta(log: SeasonLog) {
+  const kda = (log.kills + log.assists) / Math.max(1, log.deaths)
+  return clamp((kda - 2.8) * 0.55, -0.8, 1.8)
 }
 
 function worldsBonus(label: string | null) {
   if (!label) return 0
-  if (label.startsWith('Campeón')) return 2.6
-  if (label.startsWith('Sub')) return 1.5
-  if (label.startsWith('Semi')) return 0.95
-  if (label.startsWith('Cuartos')) return 0.45
-  if (label.startsWith('Swiss')) return 0.2
+  if (label.startsWith('Campeón')) return 3.4
+  if (label.startsWith('Sub')) return 2
+  if (label.startsWith('Semi')) return 1.3
+  if (label.startsWith('Cuartos')) return 0.7
+  if (label.startsWith('Swiss')) return 0.35
+  if (label.startsWith('Play-In')) return 0.2
   return 0
 }
 
-function applyWorldsOvr(state: CareerState, log: SeasonLog) {
-  const bonus = worldsBonus(log.worlds)
-  if (!bonus || !state.you) return
-  const extra = applyOvr(state, bonus)
+function msiBonus(label: string | null) {
+  if (!label) return 0
+  if (label.startsWith('Campeón')) return 2.4
+  if (label.startsWith('Sub')) return 1.5
+  if (label.startsWith('Semi')) return 0.85
+  if (label.startsWith('Rumble')) return 0.3
+  return 0
+}
+
+function applyPhaseOvr(state: CareerState, log: SeasonLog, raw: number) {
+  if (!state.you) return
+  const extra = applyOvr(state, raw)
   log.ovr = careerOvr(state.you)
   log.ovrDelta += extra
-  log.games += 6
-  log.kills += Math.max(1, Math.round(2 + extra))
-  log.assists += Math.max(2, Math.round(3 + extra))
+}
+
+function planBoost(you: Player, plan: CareerPlan) {
+  if (plan === 'early') return you.style === 'aggressive' || you.style === 'tempo' ? 2.2 : -1
+  if (plan === 'scaling') return you.style === 'carry' || you.style === 'control' ? 2.2 : -0.8
+  return 1.1
+}
+
+function linePerGame(ovr: number, won: boolean, role: Role, rng: () => number) {
+  const base = ROLE_LINE[role]
+  const skill = clamp(0.7 + (ovr - 58) * 0.02, 0.62, 1.42)
+  const winN = won ? 1.14 : 0.86
+  const noise = () => 0.78 + rng() * 0.44
+  const deathN = (won ? 0.82 : 1.2) * clamp(1.12 - skill * 0.28, 0.72, 1.25)
+  return {
+    kills: Math.max(0, base.k * skill * winN * noise()),
+    deaths: Math.max(0.2, base.d * deathN * noise()),
+    assists: Math.max(0, base.a * skill * winN * noise()),
+  }
+}
+
+function tallyMap(state: CareerState, won: boolean) {
+  const log = state.lastSeason
+  const you = state.you
+  if (!log || !you) return
+  const rng = rngOf(state)
+  const line = linePerGame(careerOvr(you), won, you.role, rng)
+  log.games += 1
+  log.kills += Math.max(0, Math.round(line.kills))
+  log.deaths += Math.max(0, Math.round(line.deaths))
+  log.assists += Math.max(0, Math.round(line.assists))
 }
 
 function boxScore(ovr: number, games: number, winP: number, role: Role, rng: () => number) {
-  const killW = role === 'SUP' ? 0.45 : role === 'JGL' ? 0.85 : 1.15
-  const astW = role === 'SUP' ? 1.45 : role === 'JGL' ? 1.2 : 1
-  const form = 0.72 + winP
-  const scale = (games / 36) * form
+  let kills = 0
+  let deaths = 0
+  let assists = 0
+  for (let i = 0; i < games; i++) {
+    const line = linePerGame(ovr, rng() < winP, role, rng)
+    kills += line.kills
+    deaths += line.deaths
+    assists += line.assists
+  }
   return {
     games,
-    kills: Math.max(1, Math.round(((ovr - 48) * 0.42 * killW + rng() * 5) * scale)),
-    deaths: Math.max(1, Math.round((15.5 - (ovr - 62) * 0.14 + (0.5 - winP) * 6 + rng() * 3) * (games / 36))),
-    assists: Math.max(2, Math.round(((ovr - 48) * 0.55 * astW + rng() * 6) * scale)),
+    kills: Math.max(1, Math.round(kills)),
+    deaths: Math.max(1, Math.round(deaths)),
+    assists: Math.max(1, Math.round(assists)),
   }
 }
 
@@ -454,6 +509,138 @@ export function careerTotals(history: SeasonLog[]) {
     }),
     { games: 0, kills: 0, deaths: 0, assists: 0 },
   )
+}
+
+export function kdaRatio(kills: number, deaths: number, assists: number) {
+  return (kills + assists) / Math.max(1, deaths)
+}
+
+function seasonLogs(state: CareerState): SeasonLog[] {
+  const logs = [...state.history]
+  const last = state.lastSeason
+  if (last && !logs.some((h) => h.year === last.year && h.age === last.age)) logs.push(last)
+  return logs
+}
+
+function intlRank(label: string | null) {
+  if (!label || label === 'No clasificó' || label === 'Pendiente') return 99
+  if (label.startsWith('Campeón')) return 0
+  if (label.startsWith('Sub')) return 1
+  if (label.startsWith('Semi')) return 2
+  if (label.startsWith('Cuartos')) return 3
+  if (label.startsWith('Swiss') || label.startsWith('Rumble')) return 4
+  if (label.startsWith('Play-In')) return 5
+  return 80
+}
+
+function bestIntl(labels: (string | null)[]) {
+  let best: string | null = null
+  let rank = 99
+  for (const label of labels) {
+    const r = intlRank(label)
+    if (r < rank) {
+      rank = r
+      best = label
+    }
+  }
+  return best
+}
+
+export interface CareerClubStint {
+  name: string
+  short: string
+  color: string
+  years: number
+}
+
+export interface CareerSummary {
+  logs: SeasonLog[]
+  years: number
+  fromYear: number
+  toYear: number
+  games: number
+  kills: number
+  deaths: number
+  assists: number
+  kda: number
+  peak: number
+  startOvr: number
+  endOvr: number
+  clubs: CareerClubStint[]
+  worlds: CareerTitle[]
+  msi: CareerTitle[]
+  splits: CareerTitle[]
+  worldsApps: number
+  worldsBest: string | null
+  msiApps: number
+  msiBest: string | null
+  bestYear: SeasonLog | null
+}
+
+export function careerSummary(state: CareerState): CareerSummary {
+  const logs = seasonLogs(state)
+  const box = careerTotals(logs)
+  const first = logs[0]
+  const last = logs[logs.length - 1]
+  const clubs: CareerClubStint[] = []
+  for (const log of logs) {
+    const prev = clubs.find((c) => c.short === log.orgShort)
+    if (prev) prev.years += 1
+    else clubs.push({ name: log.org, short: log.orgShort, color: log.orgColor, years: 1 })
+  }
+  let bestYear: SeasonLog | null = null
+  for (const log of logs) {
+    if (!bestYear) {
+      bestYear = log
+      continue
+    }
+    if (log.titles.length > bestYear.titles.length) bestYear = log
+    else if (log.titles.length === bestYear.titles.length && log.ovr > bestYear.ovr) bestYear = log
+  }
+  return {
+    logs,
+    years: logs.length,
+    fromYear: first?.year ?? state.year,
+    toYear: last?.year ?? state.year,
+    ...box,
+    kda: kdaRatio(box.kills, box.deaths, box.assists),
+    peak: Math.round(state.peak),
+    startOvr: Math.round((first?.ovr ?? 0) - (first?.ovrDelta ?? 0)),
+    endOvr: state.you ? ovrLabel(careerOvr(state.you)) : ovrLabel(last?.ovr ?? 0),
+    clubs,
+    worlds: state.titles.filter((t) => t.name === 'Worlds'),
+    msi: state.titles.filter((t) => t.name === 'MSI'),
+    splits: state.titles.filter((t) => t.name !== 'Worlds' && t.name !== 'MSI'),
+    worldsApps: logs.filter((l) => l.worlds && l.worlds !== 'No clasificó').length,
+    worldsBest: bestIntl(logs.map((l) => l.worlds)),
+    msiApps: logs.filter((l) => l.msi && l.msi !== 'No clasificó').length,
+    msiBest: bestIntl(logs.map((l) => l.msi)),
+    bestYear,
+  }
+}
+
+export function careerRecapText(state: CareerState) {
+  const you = state.you
+  const s = careerSummary(state)
+  const titleLine = (t: CareerTitle) => `${t.year} ${t.name} · ${t.org}`
+  const lines = [
+    `${you?.name ?? 'Prospect'} · ${you ? ROLE_LABEL[you.role] : ''} · ${REGION_LABEL[state.region]} · ${state.verdict}`,
+    `${s.fromYear}–${s.toYear} · ${s.years} ${s.years === 1 ? 'temporada' : 'temporadas'} · pico ${s.peak} OVR · final ${s.endOvr}`,
+    `${s.games} PJ · ${s.kills} / ${s.deaths} / ${s.assists} · ${s.kda.toFixed(2)} KDA`,
+    `Worlds ${s.worlds.length} (${s.worldsApps} ${s.worldsApps === 1 ? 'vez' : 'veces'}) · mejor ${s.worldsBest ?? '—'}`,
+    `MSI ${s.msi.length} (${s.msiApps} ${s.msiApps === 1 ? 'vez' : 'veces'}) · mejor ${s.msiBest ?? '—'}`,
+    `Splits ${s.splits.length}`,
+    `Clubes: ${s.clubs.map((c) => `${c.short} (${c.years})`).join(' · ') || '—'}`,
+  ]
+  if (s.worlds.length) lines.push(`Copas Worlds: ${s.worlds.map(titleLine).join(', ')}`)
+  if (s.msi.length) lines.push(`Copas MSI: ${s.msi.map(titleLine).join(', ')}`)
+  if (s.splits.length) lines.push(`Ligas: ${s.splits.map(titleLine).join(', ')}`)
+  if (s.bestYear) {
+    lines.push(
+      `Mejor año: ${s.bestYear.year} ${s.bestYear.orgShort} · ${ovrLabel(s.bestYear.ovr)} OVR · ${s.bestYear.titles.join(', ') || 'sin títulos'}`,
+    )
+  }
+  return lines.join('\n')
 }
 
 function offerClubs(state: CareerState): CareerClub[] {
@@ -528,6 +715,8 @@ export function initialCareer(seed = Date.now()): CareerState {
     history: [],
     lastSeason: null,
     form: 0,
+    msi: [],
+    msiIndex: 0,
     worlds: [],
     worldsIndex: 0,
     decisionOptions: [],
@@ -543,37 +732,32 @@ export type CareerAction =
   | { type: 'STEAL'; stat: CareerStat }
   | { type: 'ACCEPT_CLUB'; id: string }
   | { type: 'SIM_YEAR' }
+  | { type: 'SIM_SPLIT' }
   | { type: 'WORLDS_PLAN'; plan: CareerPlan }
+  | { type: 'PLAY_MAP'; plan: CareerPlan }
   | { type: 'DECIDE'; id: string }
   | { type: 'ACCEPT_TRANSFER'; id: string }
   | { type: 'STAY' }
   | { type: 'RETIRE' }
   | { type: 'TO_HUB' }
 
-function simulateYear(state: CareerState) {
+function bumpForm(state: CareerState, winP: number, log: SeasonLog) {
+  const kda = (log.kills + log.assists) / Math.max(1, log.deaths)
+  state.form = clamp((winP - 0.5) * 4 + (kda - 2.2), -4, 5)
+}
+
+function simulateSpring(state: CareerState) {
   if (!state.you || !state.club) return
   const rng = rngOf(state)
-  const power = teamPower(state)
-  const floor = REGION_FLOOR[state.region]
-  const spring = simSplit(power, floor, rng)
-  const summer = simSplit(power + (spring.champion ? 1.4 : 0), floor + 0.6, rng)
+  const spring = simSplit(teamPower(state), REGION_FLOOR[state.region], rng)
   const titles: string[] = []
   if (spring.champion) {
     titles.push(`${state.region} Spring`)
     state.titles.push({ year: state.year, name: `${state.region} Spring`, org: state.club.short })
-    if (rng() < 0.42 + (careerOvr(state.you) - 80) * 0.02) {
-      titles.push('MSI')
-      state.titles.push({ year: state.year, name: 'MSI', org: state.club.short })
-    }
   }
-  if (summer.champion) {
-    titles.push(`${state.region} Summer`)
-    state.titles.push({ year: state.year, name: `${state.region} Summer`, org: state.club.short })
-  }
-  const games = spring.wins + spring.losses + summer.wins + summer.losses
-  const winP = (spring.wins + summer.wins) / Math.max(1, games)
+  const games = spring.wins + spring.losses
+  const winP = spring.wins / Math.max(1, games)
   const box = boxScore(careerOvr(state.you), games, winP, state.you.role, rng)
-  const delta = applyOvr(state, seasonDelta(state, spring, summer, box, titles))
   const log: SeasonLog = {
     year: state.year,
     org: state.club.name,
@@ -581,35 +765,71 @@ function simulateYear(state: CareerState) {
     orgColor: state.club.color,
     age: state.age,
     ovr: careerOvr(state.you),
-    ovrDelta: delta,
+    ovrDelta: 0,
     spring,
-    summer,
+    summer: emptySplit(),
+    msi: null,
     worlds: null,
     titles,
     ...box,
   }
+  applyPhaseOvr(state, log, splitDelta(state, spring) + kdaDelta(log) * 0.4)
   state.lastSeason = log
-  const kda = (box.kills + box.assists) / Math.max(1, box.deaths)
-  state.form = clamp((winP - 0.5) * 4 + (kda - 2.2), -4, 5)
-  if (worldsQualify(state.region, summer, spring)) {
-    state.worlds = buildWorlds(state, power)
+  bumpForm(state, winP, log)
+  if (msiQualify(state.region, spring)) {
+    state.msi = buildMsi(state)
+    state.msiIndex = 0
+    state.stage = 'msi'
+    state.recap = `Spring ${spring.finish}. Clasificaste a MSI.`
+  } else {
+    log.msi = 'No clasificó'
+    state.stage = 'summer'
+    state.recap = `Spring ${spring.finish}. Directo a Summer.`
+  }
+}
+
+function simulateSummer(state: CareerState) {
+  const log = state.lastSeason
+  if (!state.you || !state.club || !log || log.year !== state.year) return
+  const rng = rngOf(state)
+  const power = teamPower(state) + (log.spring.champion ? 1.4 : 0) + (log.msi === 'Campeón' ? 1.2 : 0)
+  const summer = simSplit(power, REGION_FLOOR[state.region] + 0.6, rng)
+  log.summer = summer
+  if (summer.champion) {
+    log.titles.push(`${state.region} Summer`)
+    state.titles.push({ year: state.year, name: `${state.region} Summer`, org: state.club.short })
+  }
+  const games = summer.wins + summer.losses
+  const winP = summer.wins / Math.max(1, games)
+  const box = boxScore(careerOvr(state.you), games, winP, state.you.role, rng)
+  log.games += box.games
+  log.kills += box.kills
+  log.deaths += box.deaths
+  log.assists += box.assists
+  applyPhaseOvr(state, log, splitDelta(state, summer) + kdaDelta(log) * 0.6)
+  bumpForm(state, winP, log)
+  if (worldsQualify(state.region, summer, log.spring)) {
+    const needPlayIn =
+      summer.finish === 'Fuera' ||
+      (summer.finish === 'Playoffs' && (state.region === 'LEC' || state.region === 'LCS'))
+    state.worlds = buildWorlds(state, needPlayIn)
     state.worldsIndex = 0
-    const swiss = state.worlds[0]
-    if (swiss.result === 'loss') {
-      log.worlds = `Swiss ${swiss.playerScore}-${swiss.enemyScore}`
-      finishYear(state, log)
-    } else {
-      state.worldsIndex = 1
-      state.stage = 'worlds'
-    }
+    state.stage = 'worlds'
+    state.recap = `Summer ${summer.finish}. Worlds te espera.`
   } else {
     log.worlds = 'No clasificó'
     finishYear(state, log)
   }
 }
 
+function simulateSplit(state: CareerState) {
+  if (state.stage === 'season') state.stage = 'spring'
+  if (state.stage === 'spring') simulateSpring(state)
+  else if (state.stage === 'summer') simulateSummer(state)
+}
+
 function finishYear(state: CareerState, log: SeasonLog) {
-  applyWorldsOvr(state, log)
+  applyPhaseOvr(state, log, worldsBonus(log.worlds))
   state.lastSeason = log
   state.history.push(log)
   state.decisionOptions = offerDecisions(state)
@@ -617,31 +837,62 @@ function finishYear(state: CareerState, log: SeasonLog) {
   state.stage = 'decision'
 }
 
-function playWorldsMap(state: CareerState, plan: CareerPlan) {
-  const series = state.worlds[state.worldsIndex]
-  if (!series || series.result || !state.you || !state.club) return
+function currentBracket(state: CareerState) {
+  if (state.stage === 'msi') return { list: state.msi, index: state.msiIndex, key: 'msi' as const }
+  return { list: state.worlds, index: state.worldsIndex, key: 'worlds' as const }
+}
+
+function closeMsi(state: CareerState, series: WorldsSeries) {
+  const log = state.lastSeason
+  if (!log || !state.club) return
+  if (series.result === 'win' && series.id === 'finals') {
+    log.msi = 'Campeón'
+    log.titles.push('MSI')
+    state.titles.push({ year: state.year, name: 'MSI', org: state.club.short })
+  } else if (series.id === 'finals') log.msi = 'Subcampeón'
+  else if (series.id === 'sf') log.msi = 'Semifinal'
+  else log.msi = `Rumble ${series.playerScore}-${series.enemyScore}`
+  applyPhaseOvr(state, log, msiBonus(log.msi))
+  state.stage = 'summer'
+  state.recap = `MSI: ${log.msi}. Vuelve ${state.region} Summer.`
+}
+
+function closeWorlds(state: CareerState, series: WorldsSeries) {
+  const log = state.lastSeason
+  if (!log || !state.club) return
+  if (series.result === 'win' && series.id === 'finals') {
+    log.worlds = 'Campeón del Mundo'
+    log.titles.push('Worlds')
+    state.titles.push({ year: state.year, name: 'Worlds', org: state.club.short })
+  } else if (series.id === 'finals') log.worlds = 'Subcampeón'
+  else if (series.id === 'sf') log.worlds = 'Semifinal'
+  else if (series.id === 'qf') log.worlds = 'Cuartos'
+  else if (series.id === 'playin') log.worlds = `Play-In ${series.playerScore}-${series.enemyScore}`
+  else log.worlds = `Swiss ${series.playerScore}-${series.enemyScore}`
+  finishYear(state, log)
+}
+
+function playIntlMap(state: CareerState, plan: CareerPlan) {
+  if ((state.stage !== 'msi' && state.stage !== 'worlds') || !state.you || !state.club) return
+  const { list, index, key } = currentBracket(state)
+  const series = list[index]
+  if (!series || series.result) return
   const rng = rngOf(state)
-  const planN = plan === 'early' ? (state.you.style === 'aggressive' || state.you.style === 'tempo' ? 2.2 : -1) : plan === 'scaling' ? (state.you.style === 'carry' || state.you.style === 'control' ? 2.2 : -0.8) : 1.1
-  const p = 1 / (1 + Math.exp(-(teamPower(state) + planN - series.power) / 6.4))
+  const p = 1 / (1 + Math.exp(-(teamPower(state) + planBoost(state.you, plan) - series.power) / 6.4))
+  const won = rng() < p
+  if (won) series.playerScore += 1
+  else series.enemyScore += 1
+  tallyMap(state, won)
   const need = Math.ceil(series.bestOf / 2)
-  while (series.playerScore < need && series.enemyScore < need) {
-    if (rng() < p) series.playerScore += 1
-    else series.enemyScore += 1
-  }
+  if (series.playerScore < need && series.enemyScore < need) return
   series.result = series.playerScore > series.enemyScore ? 'win' : 'loss'
   if (series.result === 'loss' || series.id === 'finals') {
-    const log = state.lastSeason!
-    if (series.result === 'win' && series.id === 'finals') {
-      log.worlds = 'Campeón del Mundo'
-      log.titles.push('Worlds')
-      state.titles.push({ year: state.year, name: 'Worlds', org: state.club.short })
-    } else if (series.id === 'finals') log.worlds = 'Subcampeón'
-    else if (series.id === 'sf') log.worlds = 'Semifinal'
-    else log.worlds = 'Cuartos'
-    finishYear(state, log)
+    if (key === 'msi') closeMsi(state, series)
+    else closeWorlds(state, series)
     return
   }
-  state.worldsIndex += 1
+  if (key === 'msi') state.msiIndex += 1
+  else state.worldsIndex += 1
 }
 
 export function reduceCareer(state: CareerState, action: CareerAction): CareerState {
@@ -684,18 +935,20 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       if (!club || !s.you) return s
       s.club = club
       fillRoster(s)
-      s.stage = 'season'
+      s.stage = 'spring'
       s.recap = `${club.short} te draftea en el #${s.jersey}. Empieza ${s.year}.`
       return s
     }
-    case 'SIM_YEAR': {
-      if (s.stage !== 'season' || !s.you) return s
-      simulateYear(s)
+    case 'SIM_YEAR':
+    case 'SIM_SPLIT': {
+      if ((s.stage !== 'season' && s.stage !== 'spring' && s.stage !== 'summer') || !s.you) return s
+      simulateSplit(s)
       return s
     }
-    case 'WORLDS_PLAN': {
-      if (s.stage !== 'worlds') return s
-      playWorldsMap(s, action.plan)
+    case 'WORLDS_PLAN':
+    case 'PLAY_MAP': {
+      if (s.stage !== 'worlds' && s.stage !== 'msi') return s
+      playIntlMap(s, action.plan)
       return s
     }
     case 'DECIDE': {
@@ -743,7 +996,9 @@ function advanceYear(s: CareerState) {
     s.verdict = verdictOf(s)
     return s
   }
-  s.stage = 'season'
+  s.stage = 'spring'
+  s.msi = []
+  s.msiIndex = 0
   s.worlds = []
   s.worldsIndex = 0
   s.recap = `${s.year} · ${s.club?.short ?? ''} · ${ovrLabel(careerOvr(s.you!))} OVR`
@@ -756,10 +1011,17 @@ export function careerRail(stage: CareerStage) {
     create: 'Perfil',
     legends: 'Draft',
     offer: 'Cantera',
-    season: 'Temporada',
+    season: 'Spring',
+    spring: 'Spring',
+    msi: 'MSI',
+    summer: 'Summer',
     worlds: 'Worlds',
     decision: 'Off-season',
     retired: 'Legado',
   }
   return map[stage]
+}
+
+export function seriesNeed(series: WorldsSeries) {
+  return Math.ceil(series.bestOf / 2)
 }
