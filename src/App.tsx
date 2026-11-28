@@ -1,5 +1,7 @@
 import { useEffect, useReducer } from 'react'
 import { AuthProvider } from './auth'
+import { CareerMode } from './careerScreens'
+import { initialCareer, reduceCareer } from './careerSim'
 import { ALL_PLAYER_NAMES, ALL_TEAM_REFS } from './data'
 import { initialState, reduce } from './engine'
 import {
@@ -18,6 +20,8 @@ import { prefetchPlayerImages, prefetchTeamLogos } from './wiki'
 
 export default function App() {
   const [state, dispatch] = useReducer(reduce, undefined, initialState)
+  const [career, careerDispatch] = useReducer(reduceCareer, undefined, initialCareer)
+  const inCareer = career.stage !== 'idle'
 
   useEffect(() => {
     void prefetchTeamLogos(ALL_TEAM_REFS)
@@ -41,19 +45,28 @@ export default function App() {
               <div className="brand-title">
                 MAYHEM <span>DLE</span>
               </div>
-              <div className="brand-sub">Build the impossible roster</div>
+              <div className="brand-sub">{inCareer ? 'Simulador de carrera' : 'Build the impossible roster'}</div>
             </div>
           </div>
-          {state.stage !== 'hub' ? (
-            <button className="btn ghost" onClick={() => dispatch({ type: 'TO_HUB' })}>
+          {state.stage !== 'hub' || inCareer ? (
+            <button
+              className="btn ghost"
+              onClick={() => {
+                if (inCareer) careerDispatch({ type: 'TO_HUB' })
+                else dispatch({ type: 'TO_HUB' })
+              }}
+            >
               Abandonar
             </button>
           ) : null}
         </header>
-        <PhaseRail stage={state.stage} />
+        {inCareer ? null : <PhaseRail stage={state.stage} />}
 
-        {state.stage === 'hub' ? (
+        {inCareer ? <CareerMode state={career} dispatch={careerDispatch} /> : null}
+
+        {!inCareer && state.stage === 'hub' ? (
           <Hub
+            onCareer={() => careerDispatch({ type: 'BEGIN' })}
             onStart={(v) =>
               dispatch({
                 type: 'NEW_RUN',

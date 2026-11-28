@@ -33,8 +33,10 @@ const STYLES: Style[] = ['aggressive', 'control', 'carry', 'utility', 'tempo']
 
 export function Hub({
   onStart,
+  onCareer,
 }: {
   onStart: (v: { name: string; tag: string; color: string; identity: Style; difficulty: GameState['difficulty'] }) => void
+  onCareer: () => void
 }) {
   const {
     configured,
@@ -203,15 +205,26 @@ export function Hub({
           campamento, un draft y una llamada táctica: si te duermes, te echan.
         </p>
         {!open ? (
-          <button
-            className="btn solid"
-            onClick={() => {
-              if (configured && !user) void signInGuest()
-              setOpen(true)
-            }}
-          >
-            Nueva campaña
-          </button>
+          <div className="row">
+            <button
+              className="btn solid"
+              onClick={() => {
+                if (configured && !user) void signInGuest()
+                setOpen(true)
+              }}
+            >
+              Nueva campaña
+            </button>
+            <button
+              className="btn ghost"
+              onClick={() => {
+                if (configured && !user) void signInGuest()
+                onCareer()
+              }}
+            >
+              Simulador de carrera
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -249,6 +262,7 @@ export function Hub({
           ['04 Parche', 'El meta decide qué champion pools duelen de verdad.'],
           ['05 Campamento', 'Antes de cada serie: scout, descanso, scrim, VOD o hype.'],
           ['06 Serie', 'Lado, funnel, shotcaller, bans y una llamada táctica a minuto 20.'],
+          ['Carrera', 'Tú eres el jugador: región, draft de club, años, títulos y Worlds.'],
         ].map(([t, d]) => (
           <div key={t}>
             <b>{t}</b>
