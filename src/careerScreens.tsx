@@ -2,13 +2,17 @@ import { useState } from 'react'
 import {
   CAREER_REGIONS,
   CAREER_STATS,
+  CLUB_ROLE_LABEL,
   STAT_LABEL,
   careerOvr,
   careerRail,
   careerRecapText,
   careerSummary,
   careerTotals,
+  clubRoleOf,
   ovrLabel,
+  perfPct,
+  seasonPerformance,
   seriesNeed,
   type CareerAction,
   type CareerClub,
@@ -28,6 +32,15 @@ const PLANS: { id: CareerPlan; title: string; blurb: string }[] = [
   { id: 'flex', title: 'Flex y caos', blurb: 'El rival no sabe quién escala.' },
 ]
 
+function yearsHere(state: CareerState) {
+  if ((state.yearsAtClub ?? 0) > 0) return state.yearsAtClub
+  const short = state.club?.short
+  if (!short) return 1
+  const logs = [...state.history]
+  if (state.lastSeason && !logs.some((h) => h.year === state.lastSeason!.year)) logs.push(state.lastSeason)
+  return Math.max(1, logs.filter((h) => h.orgShort === short).length)
+}
+
 function YouCard({ state }: { state: CareerState }) {
   const you = state.you
   if (!you) return null
@@ -36,7 +49,11 @@ function YouCard({ state }: { state: CareerState }) {
       <Avatar name={you.name} role={you.role} year={state.year} teamShort={state.club?.short} round />
       <div>
         <div className="kicker">
-          {state.club ? `${state.club.short} · #${state.jersey}` : `#${state.jersey}`} · {state.age} años · {state.year}
+          {state.club
+            ? `${state.club.short} · ${CLUB_ROLE_LABEL[clubRoleOf(careerOvr(you), state.club)]} · ${yearsHere(state)}º año · #${state.jersey}`
+            : `#${state.jersey}`}{' '}
+          · {state.age} años · {state.year}
+          {state.onLoan ? ' · cesión' : ''}
         </div>
         <h3>
           {you.name} <span className="meta">{ROLE_LABEL[you.role]}</span>
@@ -45,8 +62,11 @@ function YouCard({ state }: { state: CareerState }) {
           <b>{ovrLabel(careerOvr(you))}</b>
           <span>
             OVR · techo {state.potential}
-            {state.lastSeason && Math.abs(state.lastSeason.ovrDelta) >= 0.4
-              ? ` · año ${state.lastSeason.ovrDelta >= 0 ? '+' : ''}${state.lastSeason.ovrDelta.toFixed(1)}`
+            {state.lastSeason && state.lastSeason.performance
+              ? ` · rend ${perfPct(state.lastSeason)}%`
+              : ''}
+            {state.lastSeason && Math.abs(state.lastSeason.ovrDelta) >= 0.5
+              ? ` · ${state.lastSeason.ovrDelta >= 0 ? '+' : ''}${state.lastSeason.ovrDelta.toFixed(0)}`
               : ''}
           </span>
         </div>
@@ -146,6 +166,7 @@ function CareerTable({ state }: { state: CareerState }) {
                     {log.ovrDelta.toFixed(0)}
                   </em>
                 ) : null}
+                {log.performance ? <span className="ct-perf">{perfPct(log)}%</span> : null}
               </span>
               <span className="ct-stat pj">{log.games}</span>
               <span className="ct-stat">{log.kills}</span>
@@ -218,8 +239,8 @@ function Create({ dispatch }: { dispatch: (a: CareerAction) => void }) {
       <div className="kicker">Simulador de carrera</div>
       <h2>Tu carta, tu región, tu lane</h2>
       <p className="lead">
-        Empiezas a los 18. Un club te draftea. Cada año es Spring, MSI si clasificas, Summer y Worlds mapa a mapa.
-        El OVR se mueve con el split, el KDA y los títulos.
+        Empiezas a los 18. Un club te draftea. El OVR sube o baja según un rendimiento en %: mapas, KDA y nivel del club,
+        más la edad. Decisiones cada dos años; mercado cada cuatro.
       </p>
       <div className="form" style={{ marginTop: 16 }}>
         <div className="grid-2">
@@ -337,22 +358,28 @@ function Offer({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAc
       <h2>Tres clubes te quieren</h2>
       <div className="grid-3" style={{ marginTop: 12 }}>
         {state.offers.map((c) => (
-          <ClubOffer key={c.id} club={c} onPick={() => dispatch({ type: 'ACCEPT_CLUB', id: c.id })} />
+          <ClubOffer
+            key={c.id}
+            club={c}
+            ovr={state.you ? careerOvr(state.you) : 64}
+            onPick={() => dispatch({ type: 'ACCEPT_CLUB', id: c.id })}
+          />
         ))}
       </div>
     </div>
   )
 }
 
-function ClubOffer({ club, onPick }: { club: CareerClub; onPick: () => void }) {
+function ClubOffer({ club, ovr, onPick }: { club: CareerClub; ovr: number; onPick: () => void }) {
+  const slot = CLUB_ROLE_LABEL[clubRoleOf(ovr, club)]
   return (
     <button className="choice" onClick={onPick}>
       <div className="kicker">
-        {REGION_LABEL[club.region]} · {club.tier === 'elite' ? 'Élite' : club.tier === 'mid' ? 'Playoffs' : 'Cantera'}
+        {REGION_LABEL[club.region]} · {club.tier === 'elite' ? 'Élite' : club.tier === 'mid' ? 'Playoffs' : 'Cantera'} · {slot}
       </div>
       <h3>{club.name}</h3>
       <p className="note">
-        {club.short} · plantilla {club.power} · te draftean ahora
+        {club.short} · plantilla {club.power} · rol previsto {slot.toLowerCase()}
       </p>
     </button>
   )
@@ -363,6 +390,8 @@ function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: Car
   if (!you || !state.club) return null
   const spring = state.stage === 'spring' || state.stage === 'season'
   const last = state.lastSeason
+  const midYear = last && last.year === state.year && last.performance === 0
+  const livePct = midYear ? Math.round(seasonPerformance(state, last) * 100) : null
   return (
     <div className="panel">
       <YouCard state={state} />
@@ -373,8 +402,8 @@ function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: Car
       <h2>{spring ? 'Simula el split de primavera' : 'Simula el split de verano'}</h2>
       <p className="lead">
         {spring
-          ? '18 partidas de liga. Si acabas arriba, MSI es temporada propia y se juega mapa a mapa.'
-          : `Spring fue ${last?.spring.finish ?? '—'}${last?.msi ? ` · MSI ${last.msi}` : ''}. Un Summer fuerte te mete en Worlds.`}
+          ? '18 partidas de liga. Si acabas arriba, MSI es temporada propia y se juega mapa a mapa. El OVR se cierra al terminar el año, según el % de rendimiento.'
+          : `Spring fue ${last?.spring.finish ?? '—'}${last?.msi ? ` · MSI ${last.msi}` : ''}${livePct != null ? ` · rend ${livePct}%` : ''}. Un Summer fuerte te mete en Worlds.`}
       </p>
       <div className="row" style={{ marginTop: 14 }}>
         <button className="btn solid" onClick={() => dispatch({ type: 'SIM_SPLIT' })}>
@@ -460,53 +489,52 @@ function IntlDesk({
 
 function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
   const last = state.lastSeason
+  const market = state.transferOffers.length > 0
+  const ovr = state.you ? careerOvr(state.you) : 64
   return (
     <div className="panel">
       <YouCard state={state} />
       <CareerTable state={state} />
       <div className="kicker" style={{ marginTop: 16 }}>
-        Off-season {last?.year}
+        {market ? `Ventana de traspasos ${last?.year ?? state.year}` : `Parada ${last?.year ?? state.year}`}
       </div>
-      <h2>{last ? `${last.orgShort}: ${last.summer.finish}` : 'Mercado'}</h2>
+      <h2>{market ? 'Puedes moverte o quedarte' : last ? `${last.orgShort}: ${last.summer.finish}` : 'Off-season'}</h2>
       {last ? (
         <p className="lead">
           Spring {last.spring.finish} · MSI {last.msi ?? '—'} · Summer {last.summer.finish} · Worlds {last.worlds}
-          {last.ovrDelta >= 0 ? ` · OVR +${last.ovrDelta.toFixed(1)}` : ` · OVR ${last.ovrDelta.toFixed(1)}`}
+          {last.performance ? ` · rend ${perfPct(last)}%` : ''}
+          {last.ovrDelta >= 0 ? ` · OVR +${last.ovrDelta.toFixed(0)}` : ` · OVR ${last.ovrDelta.toFixed(0)}`}
         </p>
       ) : null}
       <p className="note">
-        El OVR ya se movió por el split, el KDA y los títulos. El gym es un extra, no el motor.
+        {market
+          ? 'Como en Copero: ofertas del mismo nivel. Quedarte también cuenta. El mercado abre cada cuatro años.'
+          : 'Una decisión cada dos años. El resto del tiempo el club sigue y tú simulas.'}
       </p>
-      <h3 style={{ margin: '16px 0 8px' }}>Off-season · extra</h3>
-      <div className="grid-3">
-        {state.decisionOptions.map((d) => (
-          <button key={d.id} className="choice" onClick={() => dispatch({ type: 'DECIDE', id: d.id })}>
-            <h3>{d.title}</h3>
-            <p className="note">{d.blurb}</p>
-          </button>
-        ))}
-      </div>
-      {state.transferOffers.length ? (
-        <>
-          <h3 style={{ margin: '18px 0 8px' }}>Ofertas de traspaso</h3>
-          <p className="note">Aceptar ficha club nuevo y cierra el año. Quedarte es el botón de abajo.</p>
-          <div className="grid-2" style={{ marginTop: 8 }}>
-            {state.transferOffers.map((c) => (
-              <button key={c.id} className="choice" onClick={() => dispatch({ type: 'ACCEPT_TRANSFER', id: c.id })}>
-                <b>
-                  {c.short} · {REGION_LABEL[c.region]}
-                </b>
-                <p className="note">
-                  Plantilla {c.power} · {c.tier === 'elite' ? 'salto de nivel' : 'más minutos'}
-                </p>
-              </button>
-            ))}
-          </div>
-        </>
-      ) : null}
+      {market ? (
+        <div className="grid-3" style={{ marginTop: 12 }}>
+          {state.transferOffers.map((c) => (
+            <ClubOffer
+              key={c.id}
+              club={c}
+              ovr={ovr}
+              onPick={() => dispatch({ type: 'ACCEPT_TRANSFER', id: c.id })}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="grid-2" style={{ marginTop: 12 }}>
+          {state.decisionOptions.map((d) => (
+            <button key={d.id} className="choice" onClick={() => dispatch({ type: 'DECIDE', id: d.id })}>
+              <h3>{d.title}</h3>
+              <p className="note">{d.blurb}</p>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn ghost" onClick={() => dispatch({ type: 'STAY' })}>
-          Seguir en {state.club?.short} sin entrenar
+        <button className="btn solid" onClick={() => dispatch({ type: 'STAY' })}>
+          Seguir en {state.club?.short}
         </button>
         {state.age >= 26 ? (
           <button className="btn ghost" onClick={() => dispatch({ type: 'RETIRE' })}>

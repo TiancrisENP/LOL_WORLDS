@@ -17,6 +17,22 @@ export type CareerStage =
 export type CareerStat = 'laning' | 'teamfight' | 'mechanics' | 'macro' | 'mentality'
 export type CareerPlan = 'early' | 'scaling' | 'flex'
 export type ClubTier = 'academy' | 'mid' | 'elite'
+export type ClubRole = 'figura' | 'titular' | 'rotacion' | 'proyecto'
+
+export const CLUB_ROLE_LABEL: Record<ClubRole, string> = {
+  figura: 'Figura',
+  titular: 'Titular',
+  rotacion: 'Rotación',
+  proyecto: 'Proyecto',
+}
+
+export function clubRoleOf(ovr: number, club: CareerClub): ClubRole {
+  const d = ovr - club.power
+  if (d >= 5) return 'figura'
+  if (d >= -2) return 'titular'
+  if (d >= -8) return 'rotacion'
+  return 'proyecto'
+}
 
 export const CAREER_STATS: CareerStat[] = ['laning', 'teamfight', 'mechanics', 'macro', 'mentality']
 export const STAT_LABEL: Record<CareerStat, string> = {
@@ -81,6 +97,7 @@ export interface SeasonLog {
   kills: number
   deaths: number
   assists: number
+  performance: number
 }
 
 export interface CareerDecision {
@@ -89,6 +106,10 @@ export interface CareerDecision {
   blurb: string
   stat?: CareerStat
   bump: number
+  form?: number
+  minutes?: number
+  growth?: number
+  loan?: boolean
 }
 
 export interface CareerState {
@@ -118,6 +139,13 @@ export interface CareerState {
   worldsIndex: number
   decisionOptions: CareerDecision[]
   transferOffers: CareerClub[]
+  loanOffer: CareerClub | null
+  homeClub: CareerClub | null
+  onLoan: boolean
+  loanReturn: boolean
+  minutesMod: number
+  growthMod: number
+  yearsAtClub: number
   recap: string
   verdict: string
 }
@@ -276,6 +304,14 @@ function makeTeammate(role: Role, club: CareerClub, year: number, rng: () => num
   }
 }
 
+function bindYou(state: CareerState) {
+  if (!state.you || !state.club) return
+  state.you.team = state.club.name
+  state.you.teamShort = state.club.short
+  state.you.year = state.year
+  state.you.region = state.club.region
+}
+
 function fillRoster(state: CareerState) {
   if (!state.you || !state.club) return
   const rng = rngOf(state)
@@ -287,17 +323,44 @@ function fillRoster(state: CareerState) {
     p.id = `${state.club!.short}-${r}-${state.year}-${p.name}`.toLowerCase()
     return p
   })
-  state.you.team = state.club.name
-  state.you.teamShort = state.club.short
-  state.you.year = state.year
-  state.you.region = state.club.region
+  bindYou(state)
+}
+
+function tickRoster(state: CareerState) {
+  if (!state.you || !state.club) return
+  if (!state.teammates.length) {
+    fillRoster(state)
+    return
+  }
+  const rng = rngOf(state)
+  if (rng() < 0.32) {
+    const i = Math.floor(rng() * state.teammates.length)
+    const role = state.teammates[i].role
+    const p = makeTeammate(role, state.club, state.year, rng)
+    state.teammates[i] = p
+  }
+  bindYou(state)
+}
+
+function youSlot(state: CareerState): ClubRole {
+  if (!state.you || !state.club) return 'titular'
+  return clubRoleOf(careerOvr(state.you), state.club)
+}
+
+function splitAppearances(state: CareerState, rng: () => number) {
+  const slot = youSlot(state)
+  const base = { figura: 18, titular: 16, rotacion: 12, proyecto: 7 }[slot]
+  const extra = state.minutesMod ?? 0
+  const jitter = slot === 'figura' ? 0 : Math.floor(rng() * 3) - 1
+  return clamp(base + extra + jitter, 4, 18)
 }
 
 function teamPower(state: CareerState) {
   if (!state.you || !state.club) return 60
   const you = careerOvr(state.you)
   const mates = state.teammates.reduce((s, p) => s + careerOvr(p), 0) / Math.max(1, state.teammates.length)
-  return state.club.power * 0.58 + you * 0.25 + mates * 0.17 + state.form * 0.8
+  const youW = { figura: 0.32, titular: 0.25, rotacion: 0.14, proyecto: 0.08 }[youSlot(state)]
+  return state.club.power * 0.58 + you * youW + mates * 0.17 + state.form * 0.8
 }
 
 function simSplit(power: number, floor: number, rng: () => number): SplitResult {
@@ -371,83 +434,89 @@ function makeKo(id: string, label: string, club: CareerClub, bestOf: 1 | 3 | 5 =
   }
 }
 
-function ageGrowth(age: number) {
-  if (age <= 20) return 4.4
-  if (age <= 23) return 3.1
-  if (age <= 26) return 1.4
-  if (age <= 28) return -0.2
-  return -1.8
-}
-
 function applyOvr(state: CareerState, delta: number) {
   if (!state.you) return 0
   const before = careerOvr(state.you)
-  const room = state.potential - before
   let raw = delta
   if (raw > 0) {
-    const taper = room <= 0 ? 0 : clamp(room / 14, 0.4, 1)
-    raw = Math.min(raw * taper, Math.max(0, room))
+    const room = state.potential - before
+    raw = room <= 0 ? 0 : Math.min(raw, room)
   }
-  const per = raw / 5
   for (const k of CAREER_STATS) {
-    state.you[k] = clamp(state.you[k] + per, 48, 99)
+    state.you[k] = clamp(state.you[k] + raw, 48, 99)
   }
-  const now = careerOvr(state.you)
+  let now = careerOvr(state.you)
+  if (now > state.potential) {
+    const over = now - state.potential
+    for (const k of CAREER_STATS) state.you[k] = clamp(state.you[k] - over, 48, 99)
+    now = careerOvr(state.you)
+  }
   state.peak = Math.max(state.peak, now)
   return now - before
 }
 
-function splitGrade(finish: string) {
-  if (finish === 'Campeón') return 3.4
-  if (finish === 'Finalista') return 2.2
-  if (finish === 'Semis') return 1.4
-  if (finish === 'Playoffs') return 0.7
-  return -0.15
-}
-
-function splitDelta(state: CareerState, split: SplitResult) {
-  const games = split.wins + split.losses
-  const winP = games ? split.wins / games : 0
-  const winN = (winP - 0.4) * 4.5
-  const hard = REGION_FLOOR[state.region] >= 76
-  const regionN = hard ? (winP >= 0.5 ? 0.5 : winP < 0.38 ? -0.1 : 0.15) : 0.12
-  return clamp(
-    ageGrowth(state.age) * 0.5 + winN + splitGrade(split.finish) * 0.85 + regionN + state.form * 0.12,
-    -2.2,
-    5.2,
-  )
-}
-
-function kdaDelta(log: SeasonLog) {
-  const kda = (log.kills + log.assists) / Math.max(1, log.deaths)
-  return clamp((kda - 2.8) * 0.55, -0.8, 1.8)
-}
-
-function worldsBonus(label: string | null) {
-  if (!label) return 0
-  if (label.startsWith('Campeón')) return 3.4
-  if (label.startsWith('Sub')) return 2
-  if (label.startsWith('Semi')) return 1.3
-  if (label.startsWith('Cuartos')) return 0.7
-  if (label.startsWith('Swiss')) return 0.35
-  if (label.startsWith('Play-In')) return 0.2
+function finishWeight(finish: string) {
+  if (finish === 'Campeón') return 0.08
+  if (finish === 'Finalista') return 0.05
+  if (finish === 'Semis') return 0.03
+  if (finish === 'Playoffs') return 0.015
   return 0
 }
 
-function msiBonus(label: string | null) {
-  if (!label) return 0
-  if (label.startsWith('Campeón')) return 2.4
-  if (label.startsWith('Sub')) return 1.5
-  if (label.startsWith('Semi')) return 0.85
-  if (label.startsWith('Rumble')) return 0.3
-  return 0
+function intlWeight(label: string | null) {
+  if (!label || label === 'No clasificó' || label === 'Pendiente') return 0
+  if (label.startsWith('Campeón')) return 0.12
+  if (label.startsWith('Sub')) return 0.07
+  if (label.startsWith('Semi')) return 0.04
+  if (label.startsWith('Cuartos')) return 0.02
+  return 0.01
 }
 
-function applyPhaseOvr(state: CareerState, log: SeasonLog, raw: number) {
+export function seasonPerformance(state: CareerState, log: SeasonLog) {
+  const ovr = state.you ? careerOvr(state.you) : log.ovr
+  const club = state.club?.power ?? 70
+  const apps = clamp(log.games / 36, 0, 1) * 0.48
+  const kda = kdaRatio(log.kills, log.deaths, log.assists)
+  const prod = clamp(kda / 5.5, 0, 1) * 0.28
+  const fit = clamp((ovr - club + 12) / 50, 0, 1) * 0.24
+  const cups =
+    finishWeight(log.spring.finish) + finishWeight(log.summer.finish) + intlWeight(log.msi) + intlWeight(log.worlds)
+  return clamp(apps + prod + fit + cups, 0, 1)
+}
+
+export function perfPct(log: SeasonLog | null | undefined) {
+  return Math.round((log?.performance ?? 0) * 100)
+}
+
+function ageBand(age: number, rng: () => number) {
+  const roll = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1))
+  if (age <= 20) return roll(3, 5)
+  if (age <= 23) return roll(2, 4)
+  if (age <= 26) return roll(0, 2)
+  if (age <= 28) return roll(-1, 1)
+  return roll(-3, 0)
+}
+
+function yearGrowth(state: CareerState, perf: number, rng: () => number) {
+  let g = ageBand(state.age, rng)
+  if (perf > 0.78) g += 1
+  else if (perf < 0.28) g -= 1
+  g += state.growthMod ?? 0
+  state.growthMod = 0
+  if ((state.form ?? 0) >= 3) g += 1
+  else if ((state.form ?? 0) <= -2.5) g -= 1
+  return g
+}
+
+function settleYearOvr(state: CareerState, log: SeasonLog) {
   if (!state.you) return
-  const extra = applyOvr(state, raw)
+  const rng = rngOf(state)
+  const perf = seasonPerformance(state, log)
+  log.performance = perf
+  const before = ovrLabel(careerOvr(state.you))
+  applyOvr(state, yearGrowth(state, perf, rng))
   log.ovr = careerOvr(state.you)
-  log.ovrDelta += extra
+  log.ovrDelta = ovrLabel(log.ovr) - before
 }
 
 function planBoost(you: Player, plan: CareerPlan) {
@@ -656,27 +725,130 @@ function offerClubs(state: CareerState): CareerClub[] {
   return [...pick(mid, 2), ...pick(elite, 1)]
 }
 
+const DECISION_EVERY = 2
+const TRANSFER_EVERY = 4
+
+function shouldPauseDecision(state: CareerState) {
+  const n = state.history.length
+  return n > 0 && n % DECISION_EVERY === 0
+}
+
+function shouldOfferTransfers(state: CareerState) {
+  const n = state.history.length
+  return n > 0 && n % TRANSFER_EVERY === 0
+}
+
 function transferPool(state: CareerState): CareerClub[] {
   if (!state.you || !state.club) return []
   const rng = rngOf(state)
   const ovr = careerOvr(state.you)
-  const pool = CAREER_CLUBS.filter((c) => c.region === state.region && c.id !== state.club!.id)
-  const want = pool.filter((c) => Math.abs(c.power - ovr) < 14 && (c.power >= state.club!.power - 4 || ovr >= c.power - 6))
-  return pickN(want.length >= 2 ? want : pool, 2, rng)
+  const fit = (c: CareerClub) => c.id !== state.club!.id && c.power >= ovr - 7 && c.power <= ovr + 14
+  const same = CAREER_CLUBS.filter((c) => c.region === state.region && fit(c))
+  const other = CAREER_CLUBS.filter((c) => c.region !== state.region && fit(c))
+  const local = pickN(same, Math.min(2, same.length), rng)
+  return [...local, ...pickN(other, Math.max(0, 3 - local.length), rng)].slice(0, 3)
 }
 
-const TRAIN: CareerDecision[] = [
-  { id: 'lane', title: 'Laboratorio de lane', blurb: 'Extra de lane encima del año.', stat: 'laning', bump: 1.3 },
-  { id: 'mech', title: 'Mecánicas a muerte', blurb: 'Extra de mech encima del año.', stat: 'mechanics', bump: 1.3 },
-  { id: 'macro', title: 'Film study', blurb: 'Extra de macro encima del año.', stat: 'macro', bump: 1.3 },
-  { id: 'fight', title: '5v5 de scrim', blurb: 'Extra de fight encima del año.', stat: 'teamfight', bump: 1.3 },
-  { id: 'mental', title: 'Psicólogo del locker', blurb: 'Extra de mental encima del año.', stat: 'mentality', bump: 1.3 },
-  { id: 'rest', title: 'Off-season limpio', blurb: 'Forma arriba. El OVR ya lo movió el split.', bump: 0 },
-]
+function loanTarget(state: CareerState): CareerClub | null {
+  if (!state.you || !state.club) return null
+  const rng = rngOf(state)
+  const ovr = careerOvr(state.you)
+  const pool = CAREER_CLUBS.filter(
+    (c) => c.id !== state.club!.id && c.power <= ovr + 7 && c.power >= ovr - 12 && c.power <= state.club!.power - 3,
+  )
+  if (!pool.length) return null
+  const same = pool.filter((c) => c.region === state.region)
+  const pickFrom = same.length ? same : pool
+  return pickFrom[Math.floor(rng() * pickFrom.length)] ?? null
+}
 
 function offerDecisions(state: CareerState): CareerDecision[] {
   const rng = rngOf(state)
-  return pickN(TRAIN, 3, rng)
+  const club = state.club
+  const slot = youSlot(state)
+  const loan = loanTarget(state)
+  const packs: CareerDecision[][] = [
+    [
+      {
+        id: 'bootcamp',
+        title: 'Bootcamp de 6 semanas',
+        blurb: 'Crecimiento +2 el año que viene. La forma baja un poco.',
+        stat: 'mechanics',
+        bump: 0.8,
+        growth: 2,
+        form: -0.4,
+      },
+      {
+        id: 'rest',
+        title: 'Vacaciones limpias',
+        blurb: 'Sin extra de OVR. Forma arriba para rendir mejor.',
+        bump: 0,
+        form: 1.6,
+      },
+    ],
+    [
+      {
+        id: 'film',
+        title: 'Film study con el coach',
+        blurb: 'Crecimiento +1. Macro extra.',
+        stat: 'macro',
+        bump: 0.8,
+        growth: 1,
+      },
+      {
+        id: 'scrim',
+        title: '5v5 a muerte',
+        blurb: 'Crecimiento +1. Más desgaste.',
+        stat: 'teamfight',
+        bump: 0.8,
+        growth: 1,
+        form: -0.3,
+      },
+    ],
+    [
+      {
+        id: 'start',
+        title: 'Pelear el puesto',
+        blurb: 'Más mapas y +1 de crecimiento. Te la juegas mentalmente.',
+        stat: 'mentality',
+        bump: 0.4,
+        minutes: 3,
+        growth: 1,
+        form: -0.6,
+      },
+      {
+        id: 'adapt',
+        title: 'Aceptar el rol',
+        blurb: 'Estabilidad. El club confía en el proceso.',
+        stat: 'mentality',
+        bump: 0.2,
+        form: 1.2,
+      },
+    ],
+  ]
+  if (loan && club && (slot === 'proyecto' || slot === 'rotacion') && state.age <= 23) {
+    packs.push([
+      {
+        id: 'loan',
+        title: `Cesión a ${loan.short}`,
+        blurb: `Un año de minutos en plantilla ${loan.power}. +1 crecimiento. Luego vuelves a ${club.short}.`,
+        bump: 0.3,
+        minutes: 2,
+        growth: 1,
+        loan: true,
+      },
+      {
+        id: 'stay-bench',
+        title: `Quedarte en ${club.short}`,
+        blurb: 'Menos maps ahora, más techo de club.',
+        bump: 0,
+        form: 0.4,
+      },
+    ])
+  }
+  const pick = packs[Math.floor(rng() * packs.length)] ?? packs[0]
+  state.loanOffer = pick.some((d) => d.loan) ? loan : null
+  return pick
 }
 
 function verdictOf(state: CareerState) {
@@ -721,8 +893,28 @@ export function initialCareer(seed = Date.now()): CareerState {
     worldsIndex: 0,
     decisionOptions: [],
     transferOffers: [],
+    loanOffer: null,
+    homeClub: null,
+    onLoan: false,
+    loanReturn: false,
+    minutesMod: 0,
+    growthMod: 0,
+    yearsAtClub: 0,
     recap: '',
     verdict: '',
+  }
+}
+
+function hydrateCareer(state: CareerState) {
+  if (state.loanOffer === undefined) state.loanOffer = null
+  if (state.homeClub === undefined) state.homeClub = null
+  if (state.onLoan == null) state.onLoan = false
+  if (state.loanReturn == null) state.loanReturn = false
+  if (state.minutesMod == null) state.minutesMod = 0
+  if (state.growthMod == null) state.growthMod = 0
+  if (state.yearsAtClub == null) {
+    const short = state.club?.short
+    state.yearsAtClub = short ? Math.max(1, state.history.filter((h) => h.orgShort === short).length) : 0
   }
 }
 
@@ -755,8 +947,9 @@ function simulateSpring(state: CareerState) {
     titles.push(`${state.region} Spring`)
     state.titles.push({ year: state.year, name: `${state.region} Spring`, org: state.club.short })
   }
-  const games = spring.wins + spring.losses
-  const winP = spring.wins / Math.max(1, games)
+  const games = splitAppearances(state, rng)
+  state.minutesMod = 0
+  const winP = spring.wins / Math.max(1, spring.wins + spring.losses)
   const box = boxScore(careerOvr(state.you), games, winP, state.you.role, rng)
   const log: SeasonLog = {
     year: state.year,
@@ -771,9 +964,9 @@ function simulateSpring(state: CareerState) {
     msi: null,
     worlds: null,
     titles,
+    performance: 0,
     ...box,
   }
-  applyPhaseOvr(state, log, splitDelta(state, spring) + kdaDelta(log) * 0.4)
   state.lastSeason = log
   bumpForm(state, winP, log)
   if (msiQualify(state.region, spring)) {
@@ -799,14 +992,13 @@ function simulateSummer(state: CareerState) {
     log.titles.push(`${state.region} Summer`)
     state.titles.push({ year: state.year, name: `${state.region} Summer`, org: state.club.short })
   }
-  const games = summer.wins + summer.losses
-  const winP = summer.wins / Math.max(1, games)
+  const games = splitAppearances(state, rng)
+  const winP = summer.wins / Math.max(1, summer.wins + summer.losses)
   const box = boxScore(careerOvr(state.you), games, winP, state.you.role, rng)
   log.games += box.games
   log.kills += box.kills
   log.deaths += box.deaths
   log.assists += box.assists
-  applyPhaseOvr(state, log, splitDelta(state, summer) + kdaDelta(log) * 0.6)
   bumpForm(state, winP, log)
   if (worldsQualify(state.region, summer, log.spring)) {
     const needPlayIn =
@@ -829,11 +1021,31 @@ function simulateSplit(state: CareerState) {
 }
 
 function finishYear(state: CareerState, log: SeasonLog) {
-  applyPhaseOvr(state, log, worldsBonus(log.worlds))
+  settleYearOvr(state, log)
   state.lastSeason = log
   state.history.push(log)
-  state.decisionOptions = offerDecisions(state)
-  state.transferOffers = transferPool(state)
+  if (state.onLoan) state.loanReturn = true
+  const signed = log.ovrDelta >= 0 ? `+${log.ovrDelta.toFixed(0)}` : log.ovrDelta.toFixed(0)
+  const rend = `${perfPct(log)}%`
+  if (state.age + 1 >= state.retireAge) {
+    advanceYear(state)
+    return
+  }
+  if (!shouldPauseDecision(state)) {
+    advanceYear(state)
+    state.recap = `Rendimiento ${rend} · OVR ${signed}. Sigues en ${state.club?.short}. Empieza ${state.year}.`
+    return
+  }
+  const transfers = shouldOfferTransfers(state) ? transferPool(state) : []
+  state.transferOffers = transfers
+  state.loanOffer = null
+  if (transfers.length) {
+    state.decisionOptions = []
+    state.recap = `Rendimiento ${rend} · OVR ${signed}. Ventana de traspasos: mismo nivel, o te quedas.`
+  } else {
+    state.decisionOptions = offerDecisions(state)
+    state.recap = `Rendimiento ${rend} · OVR ${signed}. Una decisión para el año que viene.`
+  }
   state.stage = 'decision'
 }
 
@@ -852,7 +1064,6 @@ function closeMsi(state: CareerState, series: WorldsSeries) {
   } else if (series.id === 'finals') log.msi = 'Subcampeón'
   else if (series.id === 'sf') log.msi = 'Semifinal'
   else log.msi = `Rumble ${series.playerScore}-${series.enemyScore}`
-  applyPhaseOvr(state, log, msiBonus(log.msi))
   state.stage = 'summer'
   state.recap = `MSI: ${log.msi}. Vuelve ${state.region} Summer.`
 }
@@ -897,6 +1108,7 @@ function playIntlMap(state: CareerState, plan: CareerPlan) {
 
 export function reduceCareer(state: CareerState, action: CareerAction): CareerState {
   const s: CareerState = structuredClone(state)
+  hydrateCareer(s)
   switch (action.type) {
     case 'BEGIN': {
       const next = initialCareer((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0)
@@ -934,9 +1146,12 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       const club = s.offers.find((c) => c.id === action.id)
       if (!club || !s.you) return s
       s.club = club
+      s.yearsAtClub = 1
+      s.onLoan = false
+      s.homeClub = null
       fillRoster(s)
       s.stage = 'spring'
-      s.recap = `${club.short} te draftea en el #${s.jersey}. Empieza ${s.year}.`
+      s.recap = `${club.short} te draftea en el #${s.jersey} como ${CLUB_ROLE_LABEL[youSlot(s)].toLowerCase()}. Empieza ${s.year}.`
       return s
     }
     case 'SIM_YEAR':
@@ -956,8 +1171,18 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       if (!pick || s.stage !== 'decision' || !s.you) return s
       if (pick.stat) {
         s.you[pick.stat] = clamp(s.you[pick.stat] + pick.bump, 48, Math.min(99, s.potential + 4))
-      } else {
-        s.form = clamp(s.form + 2, -4, 5)
+      }
+      if (pick.form) s.form = clamp(s.form + pick.form, -4, 5)
+      else if (!pick.stat && !pick.loan) s.form = clamp(s.form + 1.4, -4, 5)
+      if (pick.minutes) s.minutesMod = clamp((s.minutesMod ?? 0) + pick.minutes, -4, 6)
+      if (pick.growth) s.growthMod = clamp((s.growthMod ?? 0) + pick.growth, -3, 4)
+      if (pick.loan && s.loanOffer && s.club) {
+        s.homeClub = s.club
+        s.club = s.loanOffer
+        s.region = s.loanOffer.region
+        s.onLoan = true
+        s.yearsAtClub = 0
+        fillRoster(s)
       }
       return advanceYear(s)
     }
@@ -966,6 +1191,9 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       if (!club || s.stage !== 'decision') return s
       s.club = club
       s.region = club.region
+      s.homeClub = null
+      s.onLoan = false
+      s.yearsAtClub = 0
       fillRoster(s)
       s.form = clamp(s.form - 0.5, -4, 5)
       return advanceYear(s)
@@ -987,10 +1215,20 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
 }
 
 function advanceYear(s: CareerState) {
+  if (s.loanReturn && s.homeClub) {
+    s.club = s.homeClub
+    s.region = s.homeClub.region
+    s.homeClub = null
+    s.onLoan = false
+    s.loanReturn = false
+    s.yearsAtClub = 0
+    fillRoster(s)
+  }
   s.year += 1
   s.age += 1
   if (s.you) s.you.year = s.year
-  fillRoster(s)
+  s.yearsAtClub = (s.yearsAtClub ?? 0) + 1
+  tickRoster(s)
   if (s.age >= s.retireAge) {
     s.stage = 'retired'
     s.verdict = verdictOf(s)
@@ -1001,7 +1239,11 @@ function advanceYear(s: CareerState) {
   s.msiIndex = 0
   s.worlds = []
   s.worldsIndex = 0
-  s.recap = `${s.year} · ${s.club?.short ?? ''} · ${ovrLabel(careerOvr(s.you!))} OVR`
+  s.decisionOptions = []
+  s.transferOffers = []
+  s.loanOffer = null
+  const slot = s.club && s.you ? CLUB_ROLE_LABEL[youSlot(s)] : ''
+  s.recap = `${s.year} · ${s.club?.short ?? ''} · ${slot} · ${ovrLabel(careerOvr(s.you!))} OVR`
   return s
 }
 

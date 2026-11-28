@@ -658,6 +658,12 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
 }
 .ct-ovr-wrap em.up { color: #8ee0a8; }
 .ct-ovr-wrap em.down { color: #ff9b8f; }
+.ct-perf {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
 .ct-club {
   display: flex;
   align-items: center;
