@@ -701,15 +701,108 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   min-height: 22px;
 }
 .ct-cup {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
+  display: block;
+  border-radius: 5px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255,255,255,0.14);
+  background: #0b0d14;
+}
+.ct-cup img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ct-cup.worlds { box-shadow: 0 0 0 1px rgba(243,222,138,0.45), 0 0 8px rgba(243,222,138,0.28); }
+.ct-cup.msi { box-shadow: 0 0 0 1px rgba(126,182,255,0.4), 0 0 8px rgba(80,140,220,0.25); }
+.ct-cup.split { box-shadow: 0 0 0 1px rgba(212,175,55,0.35); }
+.palmares .ct-cup {
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+}
+
+.cup-fanfare {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
   display: grid;
   place-items: center;
+  padding: 24px;
+  background: rgba(4, 6, 12, 0.78);
+  backdrop-filter: blur(8px);
+  animation: cup-fanfare-in 0.35s ease both;
 }
-.ct-cup svg { width: 18px; height: 18px; fill: currentColor; }
-.ct-cup.worlds { color: #f3de8a; filter: drop-shadow(0 0 4px rgba(243,222,138,0.45)); }
-.ct-cup.msi { color: #7eb6ff; }
-.ct-cup.split { color: #d4af37; }
+.cup-fanfare-card {
+  position: relative;
+  z-index: 1;
+  width: min(420px, 100%);
+  text-align: center;
+  padding: 28px 24px 22px;
+  border-radius: 20px;
+  border: 1px solid rgba(243, 222, 138, 0.45);
+  background:
+    radial-gradient(420px 180px at 50% -10%, rgba(212, 175, 55, 0.28), transparent 60%),
+    rgba(12, 14, 22, 0.96);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55), 0 0 60px rgba(212, 175, 55, 0.18);
+}
+.cup-fanfare.msi .cup-fanfare-card {
+  border-color: rgba(126, 182, 255, 0.5);
+  background:
+    radial-gradient(420px 180px at 50% -10%, rgba(80, 140, 220, 0.28), transparent 60%),
+    rgba(12, 14, 22, 0.96);
+}
+.cup-fanfare.split .cup-fanfare-card {
+  border-color: rgba(212, 175, 55, 0.4);
+}
+.cup-fanfare-img {
+  width: min(220px, 70vw);
+  height: min(220px, 70vw);
+  object-fit: cover;
+  border-radius: 16px;
+  margin: 12px auto 14px;
+  display: block;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 0 28px rgba(243, 222, 138, 0.35);
+  animation: cup-pop 0.9s cubic-bezier(0.2, 1.4, 0.3, 1) both;
+}
+.cup-fanfare h2 {
+  font-family: var(--serif);
+  font-size: clamp(26px, 4vw, 36px);
+  margin: 0 0 8px;
+}
+.cup-fanfare .lead { margin-bottom: 16px; }
+.cup-fanfare-bits {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cup-fanfare-bits i {
+  position: absolute;
+  top: -12px;
+  left: calc(3% + (var(--i) * 3.1%));
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  background: #f3de8a;
+  opacity: 0.9;
+  animation: cup-bit 1.8s ease-in forwards;
+  animation-delay: calc(var(--i) * 0.04s);
+}
+.cup-fanfare-bits i:nth-child(3n) { background: #fff4c4; width: 6px; height: 6px; border-radius: 50%; }
+.cup-fanfare-bits i:nth-child(4n) { background: #7eb6ff; }
+.cup-fanfare-bits i:nth-child(5n) { background: #e8b86d; transform: rotate(25deg); }
+@keyframes cup-fanfare-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes cup-bit {
+  0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(110vh) rotate(280deg); opacity: 0; }
+}
 .ct-foot {
   border-top: 1px solid rgba(255,255,255,0.08);
   color: var(--muted);
@@ -804,7 +897,7 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
 }
 .palmares li {
   display: grid;
-  grid-template-columns: 22px 44px 1fr auto;
+  grid-template-columns: 40px 44px 1fr auto;
   gap: 8px;
   align-items: center;
   font-size: 13px;
@@ -1400,5 +1493,8 @@ footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   .confetti { display: none; }
   .ending-cup,
   .ending.champion .trophy,
-  .kda-campaign.hero .kda-row { animation: none; }
+  .kda-campaign.hero .kda-row,
+  .cup-fanfare,
+  .cup-fanfare-img { animation: none; }
+  .cup-fanfare-bits { display: none; }
 }

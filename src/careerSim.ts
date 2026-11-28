@@ -61,6 +61,15 @@ export interface CareerTitle {
   org: string
 }
 
+export type CupKind = 'worlds' | 'msi' | 'split'
+
+export interface CupCue {
+  name: string
+  kind: CupKind
+  year: number
+  org: string
+}
+
 export interface SplitResult {
   wins: number
   losses: number
@@ -148,6 +157,7 @@ export interface CareerState {
   yearsAtClub: number
   recap: string
   verdict: string
+  cupCue: CupCue | null
 }
 
 export const CAREER_CLUBS: CareerClub[] = [
@@ -235,7 +245,7 @@ export function ovrLabel(n: number) {
 }
 
 function toRookie(stat: number) {
-  return clamp(Math.round(55 + (stat - 72) * 0.58), 56, 79)
+  return clamp(Math.round(52 + (stat - 70) * 0.85), 54, 84)
 }
 
 function legendPool(): Player[] {
@@ -434,23 +444,27 @@ function makeKo(id: string, label: string, club: CareerClub, bestOf: 1 | 3 | 5 =
   }
 }
 
+function stealBias(state: CareerState, k: CareerStat) {
+  const stolen = state.stolen[k] ?? 62
+  return 0.55 + (stolen - 54) / 28
+}
+
 function applyOvr(state: CareerState, delta: number) {
   if (!state.you) return 0
   const before = careerOvr(state.you)
-  let raw = delta
-  if (raw > 0) {
-    const room = state.potential - before
-    raw = room <= 0 ? 0 : Math.min(raw, room)
+  if (delta > 0) {
+    const weights = CAREER_STATS.map((k) => stealBias(state, k))
+    const mean = weights.reduce((s, w) => s + w, 0) / Math.max(1, weights.length)
+    CAREER_STATS.forEach((k, i) => {
+      const share = (weights[i] / mean) * delta
+      state.you![k] = clamp(state.you![k] + share, 48, 99)
+    })
+  } else {
+    for (const k of CAREER_STATS) {
+      state.you[k] = clamp(state.you[k] + delta, 48, 99)
+    }
   }
-  for (const k of CAREER_STATS) {
-    state.you[k] = clamp(state.you[k] + raw, 48, 99)
-  }
-  let now = careerOvr(state.you)
-  if (now > state.potential) {
-    const over = now - state.potential
-    for (const k of CAREER_STATS) state.you[k] = clamp(state.you[k] - over, 48, 99)
-    now = careerOvr(state.you)
-  }
+  const now = careerOvr(state.you)
   state.peak = Math.max(state.peak, now)
   return now - before
 }
@@ -505,6 +519,7 @@ function yearGrowth(state: CareerState, perf: number, rng: () => number) {
   state.growthMod = 0
   if ((state.form ?? 0) >= 3) g += 1
   else if ((state.form ?? 0) <= -2.5) g -= 1
+  if (g < 1 && perf > 0.78 && state.age <= 27) g = 1
   return g
 }
 
@@ -902,6 +917,7 @@ export function initialCareer(seed = Date.now()): CareerState {
     yearsAtClub: 0,
     recap: '',
     verdict: '',
+    cupCue: null,
   }
 }
 
@@ -912,6 +928,7 @@ function hydrateCareer(state: CareerState) {
   if (state.loanReturn == null) state.loanReturn = false
   if (state.minutesMod == null) state.minutesMod = 0
   if (state.growthMod == null) state.growthMod = 0
+  if (state.cupCue === undefined) state.cupCue = null
   if (state.yearsAtClub == null) {
     const short = state.club?.short
     state.yearsAtClub = short ? Math.max(1, state.history.filter((h) => h.orgShort === short).length) : 0
@@ -931,7 +948,18 @@ export type CareerAction =
   | { type: 'ACCEPT_TRANSFER'; id: string }
   | { type: 'STAY' }
   | { type: 'RETIRE' }
+  | { type: 'DISMISS_CUP' }
   | { type: 'TO_HUB' }
+
+function raiseCup(state: CareerState, name: string) {
+  const kind: CupKind = name === 'Worlds' ? 'worlds' : name === 'MSI' ? 'msi' : 'split'
+  state.cupCue = {
+    name,
+    kind,
+    year: state.year,
+    org: state.club?.short ?? '',
+  }
+}
 
 function bumpForm(state: CareerState, winP: number, log: SeasonLog) {
   const kda = (log.kills + log.assists) / Math.max(1, log.deaths)
@@ -946,6 +974,7 @@ function simulateSpring(state: CareerState) {
   if (spring.champion) {
     titles.push(`${state.region} Spring`)
     state.titles.push({ year: state.year, name: `${state.region} Spring`, org: state.club.short })
+    raiseCup(state, `${state.region} Spring`)
   }
   const games = splitAppearances(state, rng)
   state.minutesMod = 0
@@ -991,6 +1020,7 @@ function simulateSummer(state: CareerState) {
   if (summer.champion) {
     log.titles.push(`${state.region} Summer`)
     state.titles.push({ year: state.year, name: `${state.region} Summer`, org: state.club.short })
+    raiseCup(state, `${state.region} Summer`)
   }
   const games = splitAppearances(state, rng)
   const winP = summer.wins / Math.max(1, summer.wins + summer.losses)
@@ -1061,6 +1091,7 @@ function closeMsi(state: CareerState, series: WorldsSeries) {
     log.msi = 'Campeón'
     log.titles.push('MSI')
     state.titles.push({ year: state.year, name: 'MSI', org: state.club.short })
+    raiseCup(state, 'MSI')
   } else if (series.id === 'finals') log.msi = 'Subcampeón'
   else if (series.id === 'sf') log.msi = 'Semifinal'
   else log.msi = `Rumble ${series.playerScore}-${series.enemyScore}`
@@ -1075,6 +1106,7 @@ function closeWorlds(state: CareerState, series: WorldsSeries) {
     log.worlds = 'Campeón del Mundo'
     log.titles.push('Worlds')
     state.titles.push({ year: state.year, name: 'Worlds', org: state.club.short })
+    raiseCup(state, 'Worlds')
   } else if (series.id === 'finals') log.worlds = 'Subcampeón'
   else if (series.id === 'sf') log.worlds = 'Semifinal'
   else if (series.id === 'qf') log.worlds = 'Cuartos'
@@ -1133,10 +1165,9 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       s.stolen[action.stat] = toRookie(legend[action.stat])
       s.legendIndex += 1
       if (s.legendIndex >= 5) {
-        const avg = CAREER_STATS.reduce((n, k) => n + (s.stolen[k] ?? 62), 0) / 5
-        s.potential = clamp(Math.round(82 + (avg - 64) * 0.9 + (legendPool()[0] ? 2 : 0)), 84, 97)
         s.you = makeYou(s.you?.name ?? 'Prospect', s.you!.role, s.region, s.you!.style, s.jersey, s.stolen, s.year)
         s.peak = careerOvr(s.you)
+        s.potential = 99
         s.offers = offerClubs(s)
         s.stage = 'offer'
       }
@@ -1170,7 +1201,7 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       const pick = s.decisionOptions.find((d) => d.id === action.id)
       if (!pick || s.stage !== 'decision' || !s.you) return s
       if (pick.stat) {
-        s.you[pick.stat] = clamp(s.you[pick.stat] + pick.bump, 48, Math.min(99, s.potential + 4))
+        s.you[pick.stat] = clamp(s.you[pick.stat] + pick.bump, 48, 99)
       }
       if (pick.form) s.form = clamp(s.form + pick.form, -4, 5)
       else if (!pick.stat && !pick.loan) s.form = clamp(s.form + 1.4, -4, 5)
@@ -1205,6 +1236,10 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
     case 'RETIRE': {
       s.stage = 'retired'
       s.verdict = verdictOf(s)
+      return s
+    }
+    case 'DISMISS_CUP': {
+      s.cupCue = null
       return s
     }
     case 'TO_HUB':

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import {
   CAREER_REGIONS,
   CAREER_STATS,
@@ -18,6 +18,7 @@ import {
   type CareerClub,
   type CareerPlan,
   type CareerState,
+  type CupCue,
   type SeasonLog,
   type WorldsSeries,
 } from './careerSim'
@@ -61,7 +62,7 @@ function YouCard({ state }: { state: CareerState }) {
         <div className="career-ovr">
           <b>{ovrLabel(careerOvr(you))}</b>
           <span>
-            OVR · techo {state.potential}
+            OVR
             {state.lastSeason && state.lastSeason.performance
               ? ` · rend ${perfPct(state.lastSeason)}%`
               : ''}
@@ -81,29 +82,52 @@ function titleKind(name: string) {
   return 'split'
 }
 
+const CUP_IMG = {
+  worlds: '/cup-worlds.jpg',
+  msi: '/cup-msi.jpg',
+  split: '/cup-split.jpg',
+} as const
+
+function cupHeadline(cue: CupCue) {
+  if (cue.kind === 'worlds') return '¡Ganaste Worlds!'
+  if (cue.kind === 'msi') return '¡Ganaste el MSI!'
+  return `¡Ganaste ${cue.name}!`
+}
+
+function cupBlurb(cue: CupCue) {
+  if (cue.kind === 'worlds') return 'Campeón del Mundo. La Summoner’s Cup es tuya.'
+  if (cue.kind === 'msi') return 'Campeón del Mid-Season Invitational.'
+  return `Campeón de ${cue.name}.`
+}
+
+function CupFanfare({ cue, onDone }: { cue: CupCue; onDone: () => void }) {
+  return (
+    <div className={`cup-fanfare ${cue.kind}`} role="dialog" aria-modal aria-labelledby="cup-fanfare-title">
+      <div className="cup-fanfare-bits" aria-hidden>
+        {Array.from({ length: 32 }, (_, i) => (
+          <i key={i} style={{ '--i': i } as CSSProperties} />
+        ))}
+      </div>
+      <div className="cup-fanfare-card">
+        <div className="kicker">
+          {cue.year} · {cue.org}
+        </div>
+        <img className="cup-fanfare-img" src={CUP_IMG[cue.kind]} alt="" />
+        <h2 id="cup-fanfare-title">{cupHeadline(cue)}</h2>
+        <p className="lead">{cupBlurb(cue)}</p>
+        <button className="btn solid" onClick={onDone}>
+          Seguir
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function TitleMini({ name }: { name: string }) {
   const kind = titleKind(name)
   return (
     <span className={`ct-cup ${kind}`} title={name}>
-      <svg viewBox="0 0 24 24" aria-hidden>
-        {kind === 'worlds' ? (
-          <>
-            <path d="M7 4h10v3a5 5 0 0 1-4 4.9V14h3v2H8v-2h3v-2.1A5 5 0 0 1 7 7V4Z" />
-            <path d="M7 5H4.5A2.5 2.5 0 0 0 7 8.5M17 5h2.5A2.5 2.5 0 0 1 17 8.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <rect x="8" y="18" width="8" height="2" rx="0.5" />
-            <path d="M9 16h6v2H9z" />
-          </>
-        ) : kind === 'msi' ? (
-          <>
-            <path d="M12 3 14.5 8l5.5.6-4.1 3.7 1.2 5.4L12 15.2 6.9 17.7l1.2-5.4L4 8.6 9.5 8 12 3Z" />
-          </>
-        ) : (
-          <>
-            <path d="M6 5h12v2.2c0 3.4-2.4 5.8-6 6.3-3.6-.5-6-2.9-6-6.3V5Z" />
-            <path d="M9 14.5h6L12 21z" />
-          </>
-        )}
-      </svg>
+      <img src={CUP_IMG[kind]} alt={name} />
     </span>
   )
 }
@@ -239,8 +263,8 @@ function Create({ dispatch }: { dispatch: (a: CareerAction) => void }) {
       <div className="kicker">Simulador de carrera</div>
       <h2>Tu carta, tu región, tu lane</h2>
       <p className="lead">
-        Empiezas a los 18. Un club te draftea. El OVR sube o baja según un rendimiento en %: mapas, KDA y nivel del club,
-        más la edad. Decisiones cada dos años; mercado cada cuatro.
+        Empiezas a los 18. Robas stats a cinco leyendas: eso es tu perfil, sin techo de potencial. El OVR sube o baja
+        por el rendimiento en %. Decisiones cada dos años; mercado cada cuatro.
       </p>
       <div className="form" style={{ marginTop: 16 }}>
         <div className="grid-2">
@@ -312,7 +336,7 @@ function Legends({ state, dispatch }: { state: CareerState; dispatch: (a: Career
       <h2>Roba un stat a {legend.name}</h2>
       <p className="lead">
         {legend.teamShort} {legend.year} · {ROLE_LABEL[legend.role]}. Un atributo por leyenda, sin repetir casilla. Eso
-        arma tu OVR de rookies.
+        es tu base y cómo creces: no hay techo. Lo que robes alto sigue subiendo más.
       </p>
       <div className="career-legend">
         <Avatar name={legend.name} role={legend.role} year={legend.year} teamShort={legend.teamShort} />
@@ -681,6 +705,9 @@ export function CareerMode({
 }) {
   return (
     <>
+      {state.cupCue ? (
+        <CupFanfare cue={state.cupCue} onDone={() => dispatch({ type: 'DISMISS_CUP' })} />
+      ) : null}
       <Rail stage={state.stage} />
       {state.stage === 'create' ? <Create dispatch={dispatch} /> : null}
       {state.stage === 'legends' ? <Legends state={state} dispatch={dispatch} /> : null}
