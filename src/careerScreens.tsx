@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import {
   CAREER_REGIONS,
   CAREER_STATS,
@@ -9,17 +9,25 @@ import {
   careerRecapText,
   careerSummary,
   careerTotals,
+  chancePct,
   clubRoleOf,
+  outcomeTone,
+  ovrDeltaLabel,
   ovrLabel,
   perfPct,
   seasonPerformance,
   seriesNeed,
+  sliceLayout,
+  spinToDeg,
+  wheelGradient,
   type CareerAction,
   type CareerClub,
+  type CareerDecision,
   type CareerPlan,
   type CareerState,
   type CupCue,
   type SeasonLog,
+  type SpinCue,
   type WorldsSeries,
 } from './careerSim'
 import { REGION_LABEL, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
@@ -263,8 +271,8 @@ function Create({ dispatch }: { dispatch: (a: CareerAction) => void }) {
       <div className="kicker">Simulador de carrera</div>
       <h2>Tu carta, tu región, tu lane</h2>
       <p className="lead">
-        Empiezas a los 18. Robas stats a cinco leyendas: eso es tu perfil, sin techo de potencial. El OVR sube o baja
-        por el rendimiento en %. Decisiones cada dos años; mercado cada cuatro.
+        Empiezas a los 18. Robas stats a cinco leyendas: eso es tu perfil, sin techo. Subir OVR cuesta: rendimiento y
+        decisiones con ruleta (subes o bajas). El club carga la liga. Decisiones cada dos años; mercado cada cuatro.
       </p>
       <div className="form" style={{ marginTop: 16 }}>
         <div className="grid-2">
@@ -511,10 +519,91 @@ function IntlDesk({
   )
 }
 
+function OddsBar({ decision }: { decision: CareerDecision }) {
+  return (
+    <div className="ovr-odds">
+      {decision.outcomes.map((o, i) => (
+        <span key={i} className={outcomeTone(o.ovr)}>
+          {chancePct(o.chance)}% {ovrDeltaLabel(o.ovr)}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+function OvrRoulette({ cue, onDone }: { cue: SpinCue; onDone: () => void }) {
+  const [phase, setPhase] = useState<'wind' | 'spin' | 'land'>('wind')
+  const hit = cue.outcomes[cue.index]
+  const delta = cue.after - cue.before
+  const tone = outcomeTone(hit?.ovr ?? delta)
+  const deg = spinToDeg(cue.outcomes, cue.index)
+  const layout = sliceLayout(cue.outcomes)
+
+  useEffect(() => {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      setPhase('land')
+      return
+    }
+    const start = window.requestAnimationFrame(() => setPhase('spin'))
+    const done = window.setTimeout(() => setPhase('land'), 2600)
+    return () => {
+      window.cancelAnimationFrame(start)
+      window.clearTimeout(done)
+    }
+  }, [])
+
+  return (
+    <div className={`ovr-spin ${tone}`} role="dialog" aria-modal aria-labelledby="ovr-spin-title">
+      <div className="ovr-spin-card">
+        <div className="kicker">{cue.title}</div>
+        <h2 id="ovr-spin-title">{phase === 'land' ? cue.recap : 'La ruleta gira…'}</h2>
+        <div className="ovr-wheel-wrap">
+          <i className="ovr-pointer" aria-hidden />
+          <div
+            className={`ovr-wheel ${phase === 'wind' ? '' : 'go'}`}
+            style={{
+              background: wheelGradient(cue.outcomes),
+              transform: phase === 'wind' ? 'rotate(0deg)' : `rotate(${deg}deg)`,
+              transition:
+                phase === 'wind'
+                  ? 'none'
+                  : 'transform 2.5s cubic-bezier(0.12, 0.78, 0.08, 1)',
+            }}
+          />
+          <div className={`ovr-hub ${phase === 'land' ? tone : ''}`}>
+            {phase === 'land' ? ovrDeltaLabel(hit?.ovr ?? delta) : '·'}
+          </div>
+        </div>
+        <div className="ovr-odds ovr-odds-legend">
+          {layout.map((s, i) => (
+            <span key={i} className={`${s.tone} ${i === cue.index && phase === 'land' ? 'hit' : ''}`}>
+              {chancePct(s.chance)}% {ovrDeltaLabel(s.ovr)}
+            </span>
+          ))}
+        </div>
+        {phase === 'land' ? (
+          <>
+            <p className={`lead ovr-spin-result ${tone}`}>
+              OVR {cue.before} → {cue.after}
+            </p>
+            <button className="btn solid" onClick={onDone}>
+              Seguir
+            </button>
+          </>
+        ) : (
+          <p className="note">Subes, te quedas o bajas. Las probabilidades ya las viste.</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
   const last = state.lastSeason
   const market = state.transferOffers.length > 0
   const ovr = state.you ? careerOvr(state.you) : 64
+  const picking = !market && (state.decisionOptions.length > 0 || !!state.spinCue)
   return (
     <div className="panel">
       <YouCard state={state} />
@@ -533,7 +622,7 @@ function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: C
       <p className="note">
         {market
           ? 'Como en Copero: ofertas del mismo nivel. Quedarte también cuenta. El mercado abre cada cuatro años.'
-          : 'Una decisión cada dos años. El resto del tiempo el club sigue y tú simulas.'}
+          : 'Tres decisiones. Cada una es una ruleta: ves las % de subir, quedarte o bajar OVR.'}
       </p>
       {market ? (
         <div className="grid-3" style={{ marginTop: 12 }}>
@@ -547,19 +636,22 @@ function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: C
           ))}
         </div>
       ) : (
-        <div className="grid-2" style={{ marginTop: 12 }}>
+        <div className="grid-3" style={{ marginTop: 12 }}>
           {state.decisionOptions.map((d) => (
-            <button key={d.id} className="choice" onClick={() => dispatch({ type: 'DECIDE', id: d.id })}>
+            <button key={d.id} className="choice ovr-choice" onClick={() => dispatch({ type: 'DECIDE', id: d.id })}>
               <h3>{d.title}</h3>
               <p className="note">{d.blurb}</p>
+              <OddsBar decision={d} />
             </button>
           ))}
         </div>
       )}
       <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn solid" onClick={() => dispatch({ type: 'STAY' })}>
-          Seguir en {state.club?.short}
-        </button>
+        {picking ? null : (
+          <button className="btn solid" onClick={() => dispatch({ type: 'STAY' })}>
+            Seguir en {state.club?.short}
+          </button>
+        )}
         {state.age >= 26 ? (
           <button className="btn ghost" onClick={() => dispatch({ type: 'RETIRE' })}>
             Retirarme
@@ -707,6 +799,9 @@ export function CareerMode({
     <>
       {state.cupCue ? (
         <CupFanfare cue={state.cupCue} onDone={() => dispatch({ type: 'DISMISS_CUP' })} />
+      ) : null}
+      {state.spinCue ? (
+        <OvrRoulette cue={state.spinCue} onDone={() => dispatch({ type: 'DISMISS_SPIN' })} />
       ) : null}
       <Rail stage={state.stage} />
       {state.stage === 'create' ? <Create dispatch={dispatch} /> : null}

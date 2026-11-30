@@ -109,16 +109,75 @@ export interface SeasonLog {
   performance: number
 }
 
+export interface DecisionOutcome {
+  label: string
+  chance: number
+  ovr: number
+  form?: number
+  minutes?: number
+  growth?: number
+  stat?: CareerStat
+}
+
 export interface CareerDecision {
   id: string
   title: string
   blurb: string
-  stat?: CareerStat
-  bump: number
-  form?: number
-  minutes?: number
-  growth?: number
+  outcomes: DecisionOutcome[]
   loan?: boolean
+}
+
+export type SpinTone = 'up' | 'flat' | 'down'
+
+export interface SpinCue {
+  title: string
+  outcomes: DecisionOutcome[]
+  index: number
+  before: number
+  after: number
+  recap: string
+}
+
+export function outcomeTone(ovr: number): SpinTone {
+  if (ovr > 0) return 'up'
+  if (ovr < 0) return 'down'
+  return 'flat'
+}
+
+export function chancePct(chance: number) {
+  return Math.round(chance * 100)
+}
+
+export function sliceLayout(outcomes: DecisionOutcome[]) {
+  const total = outcomes.reduce((s, o) => s + o.chance, 0) || 1
+  let acc = 0
+  return outcomes.map((o) => {
+    const start = acc
+    acc += o.chance / total
+    return { ...o, start, end: acc, mid: (start + acc) / 2, tone: outcomeTone(o.ovr) }
+  })
+}
+
+const TONE_COLOR: Record<SpinTone, string> = {
+  up: '#3dd68c',
+  flat: '#c9aa71',
+  down: '#ff6b5a',
+}
+
+export function wheelGradient(outcomes: DecisionOutcome[]) {
+  const parts = sliceLayout(outcomes).map((s) => `${TONE_COLOR[s.tone]} ${s.start * 360}deg ${s.end * 360}deg`)
+  return `conic-gradient(from 0deg, ${parts.join(', ')})`
+}
+
+export function spinToDeg(outcomes: DecisionOutcome[], index: number, turns = 5) {
+  const layout = sliceLayout(outcomes)
+  const mid = layout[index]?.mid ?? 0.5
+  return turns * 360 - mid * 360
+}
+
+export function ovrDeltaLabel(ovr: number) {
+  if (ovr > 0) return `+${ovr}`
+  return `${ovr}`
 }
 
 export interface CareerState {
@@ -158,6 +217,7 @@ export interface CareerState {
   recap: string
   verdict: string
   cupCue: CupCue | null
+  spinCue: SpinCue | null
 }
 
 export const CAREER_CLUBS: CareerClub[] = [
@@ -214,7 +274,7 @@ const NICKS = [
   'Brine', 'Cinder', 'Dusk', 'Fable', 'Gleam', 'Haze', 'Ivory', 'Jolt', 'Knell', 'Lumen',
 ]
 
-const REGION_FLOOR: Record<Region, number> = { LCK: 74, LPL: 73, LEC: 70, LCS: 69, PCS: 66, LMS: 66, INT: 68 }
+const REGION_FLOOR: Record<Region, number> = { LCK: 76, LPL: 75, LEC: 72, LCS: 71, PCS: 67, LMS: 67, INT: 70 }
 
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n))
@@ -245,7 +305,7 @@ export function ovrLabel(n: number) {
 }
 
 function toRookie(stat: number) {
-  return clamp(Math.round(52 + (stat - 70) * 0.85), 54, 84)
+  return clamp(Math.round(52 + (stat - 70) * 0.82), 54, 82)
 }
 
 function legendPool(): Player[] {
@@ -369,37 +429,38 @@ function teamPower(state: CareerState) {
   if (!state.you || !state.club) return 60
   const you = careerOvr(state.you)
   const mates = state.teammates.reduce((s, p) => s + careerOvr(p), 0) / Math.max(1, state.teammates.length)
-  const youW = { figura: 0.32, titular: 0.25, rotacion: 0.14, proyecto: 0.08 }[youSlot(state)]
-  return state.club.power * 0.58 + you * youW + mates * 0.17 + state.form * 0.8
+  const youW = { figura: 0.18, titular: 0.13, rotacion: 0.08, proyecto: 0.04 }[youSlot(state)]
+  return state.club.power * 0.7 + you * youW + mates * 0.14 + state.form * 0.35
 }
 
 function simSplit(power: number, floor: number, rng: () => number): SplitResult {
   let wins = 0
   const games = 18
-  const p = 1 / (1 + Math.exp(-(power - floor) / 6.2))
+  const p = 1 / (1 + Math.exp(-(power - floor) / 5.4))
   for (let i = 0; i < games; i++) if (rng() < p) wins += 1
   const losses = games - wins
-  const champion = wins >= 13 && rng() < p + 0.08
+  const champion = wins >= 14 && rng() < p * 0.5
   const finish = champion
     ? 'Campeón'
-    : wins >= 12
+    : wins >= 13
       ? 'Finalista'
-      : wins >= 10
+      : wins >= 11
         ? 'Semis'
-        : wins >= 8
+        : wins >= 9
           ? 'Playoffs'
           : 'Fuera'
   return { wins, losses, finish, champion }
 }
 
 function worldsQualify(region: Region, summer: SplitResult, spring: SplitResult) {
-  if (region === 'LCK' || region === 'LPL') return summer.finish !== 'Fuera' || spring.champion
-  if (region === 'LEC') return summer.finish === 'Campeón' || summer.finish === 'Finalista' || spring.champion
-  return summer.finish === 'Campeón' || summer.finish === 'Finalista'
+  const deep = (f: string) => f === 'Campeón' || f === 'Finalista' || f === 'Semis'
+  if (region === 'LCK' || region === 'LPL') return deep(summer.finish) || spring.champion
+  if (region === 'LEC') return summer.finish === 'Campeón' || summer.finish === 'Finalista'
+  return summer.finish === 'Campeón'
 }
 
 function msiQualify(_region: Region, spring: SplitResult) {
-  return spring.finish !== 'Fuera'
+  return spring.finish === 'Campeón' || spring.finish === 'Finalista' || spring.finish === 'Semis'
 }
 
 function emptySplit(): SplitResult {
@@ -408,8 +469,10 @@ function emptySplit(): SplitResult {
 
 function worldOpp(state: CareerState, minPower: number) {
   const rng = rngOf(state)
-  const pool = CAREER_CLUBS.filter((c) => c.id !== state.club?.id && c.power >= minPower - 8)
-  return pool[Math.floor(rng() * pool.length)] ?? CAREER_CLUBS[0]
+  const tight = CAREER_CLUBS.filter((c) => c.id !== state.club?.id && c.power >= minPower - 3 && c.power <= minPower + 8)
+  const pool = tight.length ? tight : CAREER_CLUBS.filter((c) => c.id !== state.club?.id && c.power >= minPower - 6)
+  const pick = pool[Math.floor(rng() * pool.length)] ?? CAREER_CLUBS[0]
+  return pick
 }
 
 function buildWorlds(state: CareerState, needPlayIn: boolean): WorldsSeries[] {
@@ -470,32 +533,31 @@ function applyOvr(state: CareerState, delta: number) {
 }
 
 function finishWeight(finish: string) {
-  if (finish === 'Campeón') return 0.08
-  if (finish === 'Finalista') return 0.05
-  if (finish === 'Semis') return 0.03
-  if (finish === 'Playoffs') return 0.015
+  if (finish === 'Campeón') return 0.05
+  if (finish === 'Finalista') return 0.03
+  if (finish === 'Semis') return 0.015
   return 0
 }
 
 function intlWeight(label: string | null) {
   if (!label || label === 'No clasificó' || label === 'Pendiente') return 0
-  if (label.startsWith('Campeón')) return 0.12
-  if (label.startsWith('Sub')) return 0.07
-  if (label.startsWith('Semi')) return 0.04
-  if (label.startsWith('Cuartos')) return 0.02
-  return 0.01
+  if (label.startsWith('Campeón')) return 0.07
+  if (label.startsWith('Sub')) return 0.04
+  if (label.startsWith('Semi')) return 0.02
+  return 0
 }
 
 export function seasonPerformance(state: CareerState, log: SeasonLog) {
   const ovr = state.you ? careerOvr(state.you) : log.ovr
   const club = state.club?.power ?? 70
-  const apps = clamp(log.games / 36, 0, 1) * 0.48
+  const apps = clamp(log.games / 36, 0, 1) * 0.4
   const kda = kdaRatio(log.kills, log.deaths, log.assists)
-  const prod = clamp(kda / 5.5, 0, 1) * 0.28
-  const fit = clamp((ovr - club + 12) / 50, 0, 1) * 0.24
+  const prod = clamp((kda - 1.8) / 4.4, 0, 1) * 0.3
+  const regionHard = clamp((REGION_FLOOR[state.region] - 68) / 14, 0, 1) * 0.12
+  const fit = clamp((ovr - club) / 28, 0, 1) * 0.12
   const cups =
     finishWeight(log.spring.finish) + finishWeight(log.summer.finish) + intlWeight(log.msi) + intlWeight(log.worlds)
-  return clamp(apps + prod + fit + cups, 0, 1)
+  return clamp(apps + prod + regionHard + fit + cups * 0.55, 0, 1)
 }
 
 export function perfPct(log: SeasonLog | null | undefined) {
@@ -504,22 +566,28 @@ export function perfPct(log: SeasonLog | null | undefined) {
 
 function ageBand(age: number, rng: () => number) {
   const roll = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1))
-  if (age <= 20) return roll(3, 5)
-  if (age <= 23) return roll(2, 4)
-  if (age <= 26) return roll(0, 2)
-  if (age <= 28) return roll(-1, 1)
-  return roll(-3, 0)
+  if (age <= 20) return roll(1, 2)
+  if (age <= 23) return roll(0, 1)
+  if (age <= 26) return roll(-1, 1)
+  if (age <= 28) return roll(-2, 0)
+  return roll(-3, -1)
+}
+
+function ovrTax(ovr: number) {
+  if (ovr >= 91) return 2
+  if (ovr >= 85) return 1
+  if (ovr >= 80) return 1
+  return 0
 }
 
 function yearGrowth(state: CareerState, perf: number, rng: () => number) {
-  let g = ageBand(state.age, rng)
-  if (perf > 0.78) g += 1
-  else if (perf < 0.28) g -= 1
+  const ovr = state.you ? careerOvr(state.you) : 70
+  let g = ageBand(state.age, rng) - ovrTax(ovr)
+  if (perf >= 0.88) g += 1
+  else if (perf < 0.42) g -= 1
   g += state.growthMod ?? 0
   state.growthMod = 0
-  if ((state.form ?? 0) >= 3) g += 1
-  else if ((state.form ?? 0) <= -2.5) g -= 1
-  if (g < 1 && perf > 0.78 && state.age <= 27) g = 1
+  if ((state.form ?? 0) <= -2.5) g -= 1
   return g
 }
 
@@ -542,8 +610,8 @@ function planBoost(you: Player, plan: CareerPlan) {
 
 function linePerGame(ovr: number, won: boolean, role: Role, rng: () => number) {
   const base = ROLE_LINE[role]
-  const skill = clamp(0.7 + (ovr - 58) * 0.02, 0.62, 1.42)
-  const winN = won ? 1.14 : 0.86
+  const skill = clamp(0.84 + (ovr - 64) * 0.01, 0.74, 1.16)
+  const winN = won ? 1.1 : 0.9
   const noise = () => 0.78 + rng() * 0.44
   const deathN = (won ? 0.82 : 1.2) * clamp(1.12 - skill * 0.28, 0.72, 1.25)
   return {
@@ -777,93 +845,149 @@ function loanTarget(state: CareerState): CareerClub | null {
   return pickFrom[Math.floor(rng() * pickFrom.length)] ?? null
 }
 
+function rollIndex(outcomes: DecisionOutcome[], rng: () => number) {
+  let r = rng()
+  for (let i = 0; i < outcomes.length; i++) {
+    r -= outcomes[i].chance
+    if (r <= 0) return i
+  }
+  return Math.max(0, outcomes.length - 1)
+}
+
+function odds(up: number, flat: number, down: number, extra?: Partial<DecisionOutcome>[]): DecisionOutcome[] {
+  const rows: DecisionOutcome[] = [
+    { label: extra?.[0]?.label ?? 'Subes', chance: up, ovr: extra?.[0]?.ovr ?? 1, ...extra?.[0] },
+    { label: extra?.[1]?.label ?? 'Nada', chance: flat, ovr: extra?.[1]?.ovr ?? 0, ...extra?.[1] },
+    { label: extra?.[2]?.label ?? 'Bajas', chance: down, ovr: extra?.[2]?.ovr ?? -1, ...extra?.[2] },
+  ]
+  return rows.filter((o) => o.chance > 0)
+}
+
+function decisionPool(state: CareerState): CareerDecision[] {
+  const role = state.you?.role ?? 'MID'
+  return [
+    {
+      id: 'bootcamp',
+      title: 'Bootcamp de 6 semanas',
+      blurb: 'Campo coreano, scrims de mañana y review de noche. Puedes saltar un escalón o quemarte.',
+      outcomes: odds(0.55, 0.3, 0.15, [{ label: 'Mecánicas +1', stat: 'mechanics' }, { label: 'Estancado' }, { label: 'Overtraining -1' }]),
+    },
+    {
+      id: 'rest',
+      title: 'Vacaciones limpias',
+      blurb: 'Cero ranked. El cuerpo agradece; el server no te espera.',
+      outcomes: odds(0.2, 0.7, 0.1, [{ label: 'Vuelves fresco +1', form: 1.4 }, { label: 'Descansas', form: 1.6 }, { label: 'Te oxidaste -1', form: -0.4 }]),
+    },
+    {
+      id: 'film',
+      title: 'Film study con el coach',
+      blurb: 'Horas de VOD. Macro o sobrepensar cada recall.',
+      outcomes: odds(0.6, 0.3, 0.1, [{ label: 'Macro +1', stat: 'macro' }, { label: 'Sin click' }, { label: 'Parálisis -1' }]),
+    },
+    {
+      id: 'scrim',
+      title: '5v5 a muerte',
+      blurb: 'Bloque extra contra un mid-tier. Tilteo o teamfight de verdad.',
+      outcomes: odds(0.5, 0.25, 0.25, [{ label: 'Fight +1', stat: 'teamfight', form: -0.2 }, { label: 'Tablas' }, { label: 'Tilt -1', form: -0.8 }]),
+    },
+    {
+      id: 'start',
+      title: 'Pelear el puesto',
+      blurb: 'Le pides al coach más mapas. O te ganas el XI o te fricen.',
+      outcomes: odds(0.45, 0.25, 0.3, [
+        { label: 'Titular +1', minutes: 3, stat: 'mentality' },
+        { label: 'Sigue igual' },
+        { label: 'Conflicto -1', minutes: -2, form: -0.8 },
+      ]),
+    },
+    {
+      id: 'soloq',
+      title: 'SoloQ hasta las 4',
+      blurb: `Grind de ${ROLE_LABEL[role]}. Lane extra o autopilot de madrugada.`,
+      outcomes: odds(0.4, 0.35, 0.25, [{ label: 'Lane +1', stat: 'laning' }, { label: 'Elo inflado' }, { label: 'Hábitos malos -1' }]),
+    },
+    {
+      id: 'gym',
+      title: 'Gym y sueño',
+      blurb: 'Horario de pro. Poco glamour, menos lesiones… o una lumbares.',
+      outcomes: odds(0.5, 0.4, 0.1, [{ label: 'Cuerpo +1', stat: 'mentality', form: 0.6 }, { label: 'Rutina' }, { label: 'Molestia -1', form: -0.6 }]),
+    },
+    {
+      id: 'stream',
+      title: 'Contenido y marca',
+      blurb: 'Clips, face-cam, sponsors. El club mira el reloj.',
+      outcomes: odds(0.35, 0.4, 0.25, [{ label: 'Marca +1', stat: 'mentality' }, { label: 'Ruido' }, { label: 'El coach se cabrea -1', form: -0.5 }]),
+    },
+    {
+      id: 'night',
+      title: 'Noche de ranked con amigos',
+      blurb: 'Desconectar o tiltear el server. Ruleta de verdad.',
+      outcomes: odds(0.15, 0.35, 0.5, [{ label: 'Cabeza fría +1', form: 0.8 }, { label: 'Sin daño' }, { label: 'Resaca de elo -1', form: -1 }]),
+    },
+    {
+      id: 'champs',
+      title: 'Abrir el pool de champs',
+      blurb: 'Dos picks nuevos para el meta. Flex o int en scrim.',
+      outcomes: odds(0.5, 0.35, 0.15, [{ label: 'Pool +1', stat: 'mechanics' }, { label: 'Sigue el OTP' }, { label: 'Int de laboratorio -1' }]),
+    },
+    {
+      id: 'mental',
+      title: 'Coach mental',
+      blurb: 'Sesiones cortas. O cierras la racha o te pones filosófico.',
+      outcomes: odds(0.45, 0.45, 0.1, [{ label: 'Mental +1', stat: 'mentality', form: 0.8 }, { label: 'Hablar por hablar' }, { label: 'Sobrepensar -1' }]),
+    },
+    {
+      id: 'skip',
+      title: 'Saltar scrims',
+      blurb: 'Te tomas la semana. Puede ser reset de oro o guerra con el staff. +2 o −2.',
+      outcomes: odds(0.22, 0.28, 0.5, [
+        { label: 'Reset +2', ovr: 2, form: 1.2 },
+        { label: 'Nadie se entera', ovr: 0 },
+        { label: 'Multa y banco -2', ovr: -2, minutes: -3, form: -1.2 },
+      ]),
+    },
+    {
+      id: 'vod-enemy',
+      title: 'Estudiar al rival',
+      blurb: 'Tres series del primer seed. Ventaja de draft o te vuelves predecible.',
+      outcomes: odds(0.5, 0.35, 0.15, [{ label: 'Macro +1', stat: 'macro' }, { label: 'Info tibia' }, { label: 'Te leen -1' }]),
+    },
+    {
+      id: 'duo',
+      title: 'Duo con el companion',
+      blurb: 'Synergy de calle. O encajáis o os peleáis por el lado.',
+      outcomes: odds(0.48, 0.32, 0.2, [{ label: 'Química +1', stat: 'teamfight', form: 0.5 }, { label: 'Normal' }, { label: 'Vestuario frío -1', form: -0.6 }]),
+    },
+  ]
+}
+
 function offerDecisions(state: CareerState): CareerDecision[] {
   const rng = rngOf(state)
   const club = state.club
   const slot = youSlot(state)
   const loan = loanTarget(state)
-  const packs: CareerDecision[][] = [
-    [
-      {
-        id: 'bootcamp',
-        title: 'Bootcamp de 6 semanas',
-        blurb: 'Crecimiento +2 el año que viene. La forma baja un poco.',
-        stat: 'mechanics',
-        bump: 0.8,
-        growth: 2,
-        form: -0.4,
-      },
-      {
-        id: 'rest',
-        title: 'Vacaciones limpias',
-        blurb: 'Sin extra de OVR. Forma arriba para rendir mejor.',
-        bump: 0,
-        form: 1.6,
-      },
-    ],
-    [
-      {
-        id: 'film',
-        title: 'Film study con el coach',
-        blurb: 'Crecimiento +1. Macro extra.',
-        stat: 'macro',
-        bump: 0.8,
-        growth: 1,
-      },
-      {
-        id: 'scrim',
-        title: '5v5 a muerte',
-        blurb: 'Crecimiento +1. Más desgaste.',
-        stat: 'teamfight',
-        bump: 0.8,
-        growth: 1,
-        form: -0.3,
-      },
-    ],
-    [
-      {
-        id: 'start',
-        title: 'Pelear el puesto',
-        blurb: 'Más mapas y +1 de crecimiento. Te la juegas mentalmente.',
-        stat: 'mentality',
-        bump: 0.4,
-        minutes: 3,
-        growth: 1,
-        form: -0.6,
-      },
-      {
-        id: 'adapt',
-        title: 'Aceptar el rol',
-        blurb: 'Estabilidad. El club confía en el proceso.',
-        stat: 'mentality',
-        bump: 0.2,
-        form: 1.2,
-      },
-    ],
-  ]
+  const pool = decisionPool(state)
+  let picks = pickN(pool, 3, rng)
   if (loan && club && (slot === 'proyecto' || slot === 'rotacion') && state.age <= 23) {
-    packs.push([
+    picks = [
       {
         id: 'loan',
         title: `Cesión a ${loan.short}`,
-        blurb: `Un año de minutos en plantilla ${loan.power}. +1 crecimiento. Luego vuelves a ${club.short}.`,
-        bump: 0.3,
-        minutes: 2,
-        growth: 1,
+        blurb: `Un año de minutos en plantilla ${loan.power}. La ruleta decide si encajas. Luego vuelves a ${club.short}.`,
         loan: true,
+        outcomes: odds(0.55, 0.3, 0.15, [
+          { label: 'Encajas +1', minutes: 2, growth: 1 },
+          { label: 'Año puente', minutes: 1 },
+          { label: 'No encajas -1', form: -0.5 },
+        ]),
       },
-      {
-        id: 'stay-bench',
-        title: `Quedarte en ${club.short}`,
-        blurb: 'Menos maps ahora, más techo de club.',
-        bump: 0,
-        form: 0.4,
-      },
-    ])
+      ...picks.slice(0, 2),
+    ]
+    state.loanOffer = loan
+  } else {
+    state.loanOffer = null
   }
-  const pick = packs[Math.floor(rng() * packs.length)] ?? packs[0]
-  state.loanOffer = pick.some((d) => d.loan) ? loan : null
-  return pick
+  return picks
 }
 
 function verdictOf(state: CareerState) {
@@ -918,6 +1042,7 @@ export function initialCareer(seed = Date.now()): CareerState {
     recap: '',
     verdict: '',
     cupCue: null,
+    spinCue: null,
   }
 }
 
@@ -929,6 +1054,7 @@ function hydrateCareer(state: CareerState) {
   if (state.minutesMod == null) state.minutesMod = 0
   if (state.growthMod == null) state.growthMod = 0
   if (state.cupCue === undefined) state.cupCue = null
+  if (state.spinCue === undefined) state.spinCue = null
   if (state.yearsAtClub == null) {
     const short = state.club?.short
     state.yearsAtClub = short ? Math.max(1, state.history.filter((h) => h.orgShort === short).length) : 0
@@ -949,6 +1075,7 @@ export type CareerAction =
   | { type: 'STAY' }
   | { type: 'RETIRE' }
   | { type: 'DISMISS_CUP' }
+  | { type: 'DISMISS_SPIN' }
   | { type: 'TO_HUB' }
 
 function raiseCup(state: CareerState, name: string) {
@@ -1015,7 +1142,7 @@ function simulateSummer(state: CareerState) {
   if (!state.you || !state.club || !log || log.year !== state.year) return
   const rng = rngOf(state)
   const power = teamPower(state) + (log.spring.champion ? 1.4 : 0) + (log.msi === 'Campeón' ? 1.2 : 0)
-  const summer = simSplit(power, REGION_FLOOR[state.region] + 0.6, rng)
+  const summer = simSplit(power, REGION_FLOOR[state.region] + 1.2, rng)
   log.summer = summer
   if (summer.champion) {
     log.titles.push(`${state.region} Summer`)
@@ -1121,7 +1248,7 @@ function playIntlMap(state: CareerState, plan: CareerPlan) {
   const series = list[index]
   if (!series || series.result) return
   const rng = rngOf(state)
-  const p = 1 / (1 + Math.exp(-(teamPower(state) + planBoost(state.you, plan) - series.power) / 6.4))
+  const p = 1 / (1 + Math.exp(-(teamPower(state) + planBoost(state.you, plan) * 0.5 - series.power - 2.2) / 5.1))
   const won = rng() < p
   if (won) series.playerScore += 1
   else series.enemyScore += 1
@@ -1199,14 +1326,15 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
     }
     case 'DECIDE': {
       const pick = s.decisionOptions.find((d) => d.id === action.id)
-      if (!pick || s.stage !== 'decision' || !s.you) return s
-      if (pick.stat) {
-        s.you[pick.stat] = clamp(s.you[pick.stat] + pick.bump, 48, 99)
-      }
-      if (pick.form) s.form = clamp(s.form + pick.form, -4, 5)
-      else if (!pick.stat && !pick.loan) s.form = clamp(s.form + 1.4, -4, 5)
-      if (pick.minutes) s.minutesMod = clamp((s.minutesMod ?? 0) + pick.minutes, -4, 6)
-      if (pick.growth) s.growthMod = clamp((s.growthMod ?? 0) + pick.growth, -3, 4)
+      if (!pick || s.stage !== 'decision' || !s.you || s.spinCue) return s
+      const index = rollIndex(pick.outcomes, rngOf(s))
+      const outcome = pick.outcomes[index] ?? pick.outcomes[0]
+      if (!outcome) return s
+      const before = ovrLabel(careerOvr(s.you))
+      applyOvr(s, outcome.ovr)
+      if (outcome.form) s.form = clamp(s.form + outcome.form, -4, 5)
+      if (outcome.minutes) s.minutesMod = clamp((s.minutesMod ?? 0) + outcome.minutes, -4, 6)
+      if (outcome.growth) s.growthMod = clamp((s.growthMod ?? 0) + outcome.growth, -3, 4)
       if (pick.loan && s.loanOffer && s.club) {
         s.homeClub = s.club
         s.club = s.loanOffer
@@ -1215,7 +1343,17 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
         s.yearsAtClub = 0
         fillRoster(s)
       }
-      return advanceYear(s)
+      const after = ovrLabel(careerOvr(s.you))
+      s.spinCue = {
+        title: pick.title,
+        outcomes: pick.outcomes,
+        index,
+        before,
+        after,
+        recap: outcome.label,
+      }
+      s.decisionOptions = []
+      return s
     }
     case 'ACCEPT_TRANSFER': {
       const club = s.transferOffers.find((c) => c.id === action.id)
@@ -1230,8 +1368,18 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       return advanceYear(s)
     }
     case 'STAY': {
-      if (s.stage !== 'decision') return s
+      if (s.stage !== 'decision' || s.spinCue) return s
       return advanceYear(s)
+    }
+    case 'DISMISS_SPIN': {
+      if (!s.spinCue) return s
+      const delta = s.spinCue.after - s.spinCue.before
+      const signed = delta >= 0 ? `+${delta}` : `${delta}`
+      const note = `${s.spinCue.title}: ${s.spinCue.recap} · OVR ${signed}`
+      s.spinCue = null
+      const next = advanceYear(s)
+      next.recap = `${note}. Empieza ${next.year}.`
+      return next
     }
     case 'RETIRE': {
       s.stage = 'retired'
