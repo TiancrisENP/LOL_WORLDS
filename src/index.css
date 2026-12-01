@@ -478,6 +478,15 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
 .rift-sm .rift-tag { font-size: 8px; max-width: 54px; }
 .rift-sm .rift-meta { display: none; }
 .rift-lg .rift-tag { font-size: 11px; max-width: 90px; }
+.role-pick-block { margin: 4px 0 8px; }
+.role-pick .rift-pin.empty { opacity: 1; }
+.role-pick .rift-pin.on .rift-hole {
+  border-style: solid;
+  background: rgba(12, 14, 22, 0.88);
+  box-shadow: 0 0 0 3px #f3de8a, 0 0 18px rgba(243, 222, 138, 0.55);
+  transform: scale(1.08);
+}
+.role-pick .rift-pin.on .rift-tag { color: #f3de8a; }
 
 .auth-bar {
   display: flex;
@@ -814,6 +823,11 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   border-radius: 999px;
   border: 1px solid transparent;
 }
+.ovr-odds span.jackpot {
+  color: #f3de8a;
+  background: rgba(243, 222, 138, 0.16);
+  border-color: rgba(243, 222, 138, 0.45);
+}
 .ovr-odds span.up {
   color: #8ee0a8;
   background: rgba(61, 214, 140, 0.12);
@@ -856,6 +870,12 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
     radial-gradient(420px 180px at 50% -10%, rgba(212, 175, 55, 0.2), transparent 60%),
     rgba(12, 14, 22, 0.97);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+}
+.ovr-spin.jackpot .ovr-spin-card {
+  border-color: rgba(243, 222, 138, 0.7);
+  background:
+    radial-gradient(420px 180px at 50% -10%, rgba(243, 222, 138, 0.32), transparent 60%),
+    rgba(12, 14, 22, 0.97);
 }
 .ovr-spin.up .ovr-spin-card {
   border-color: rgba(61, 214, 140, 0.45);
@@ -913,11 +933,13 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   color: var(--text);
   box-shadow: 0 0 0 6px rgba(12, 14, 22, 0.92);
 }
+.ovr-hub.jackpot { color: #f3de8a; border-color: rgba(243, 222, 138, 0.7); }
 .ovr-hub.up { color: #8ee0a8; border-color: rgba(61, 214, 140, 0.55); }
 .ovr-hub.down { color: #ff9b8f; border-color: rgba(255, 107, 90, 0.55); }
 .ovr-hub.flat { color: #e8d5a3; }
 .ovr-odds-legend { justify-content: center; margin-bottom: 8px; }
 .ovr-spin-result { margin: 6px 0 14px; font-weight: 700; }
+.ovr-spin-result.jackpot { color: #f3de8a; }
 .ovr-spin-result.up { color: #8ee0a8; }
 .ovr-spin-result.down { color: #ff9b8f; }
 .ovr-spin-result.flat { color: #e8d5a3; }

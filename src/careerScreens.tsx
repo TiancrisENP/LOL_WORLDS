@@ -30,8 +30,8 @@ import {
   type SpinCue,
   type WorldsSeries,
 } from './careerSim'
-import { REGION_LABEL, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
-import { Avatar, Crest } from './ui'
+import { REGION_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
+import { Avatar, Crest, RolePickMap } from './ui'
 import type { Region, Role, Style } from './types'
 
 const STYLES: Style[] = ['aggressive', 'control', 'carry', 'utility', 'tempo']
@@ -291,16 +291,13 @@ function Create({ dispatch }: { dispatch: (a: CareerAction) => void }) {
             />
           </label>
         </div>
-        <label>
-          Rol
-          <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {ROLE_LABEL[r]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="role-pick-block">
+          <div className="kicker">Posición</div>
+          <p className="note">Toca tu lane en el mapa. Ahora: {ROLE_LABEL[role]}.</p>
+          <div className="rift-wrap">
+            <RolePickMap value={role} onChange={setRole} />
+          </div>
+        </div>
         <label>
           Región
           <select value={region} onChange={(e) => setRegion(e.target.value as Region)}>

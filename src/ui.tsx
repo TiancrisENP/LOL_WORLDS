@@ -281,6 +281,43 @@ export function RiftMap({
   )
 }
 
+export function RolePickMap({
+  value,
+  onChange,
+}: {
+  value: Role
+  onChange: (role: Role) => void
+}) {
+  return (
+    <div className="rift rift-lg role-pick" role="radiogroup" aria-label="Posición">
+      <div className="rift-board">
+        <RiftArt />
+      </div>
+      {ROLES.map((role) => {
+        const on = value === role
+        const color = ROLE_COLOR[role]
+        return (
+          <button
+            key={role}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={`rift-pin pick lg ${on ? 'on' : 'empty'}`}
+            style={{ left: `${SHOW_SPOT[role].x}%`, top: `${SHOW_SPOT[role].y}%`, zIndex: on ? 90 : Math.round(SHOW_SPOT[role].y) }}
+            title={ROLE_LABEL[role]}
+            onClick={() => onChange(role)}
+          >
+            <div className="rift-hole" style={{ borderColor: color, color }}>
+              {role}
+            </div>
+            <span className="rift-tag">{ROLE_LABEL[role]}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function RosterDock({ state }: { state: GameState }) {
   return (
     <div className="rift-wrap">

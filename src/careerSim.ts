@@ -125,9 +125,10 @@ export interface CareerDecision {
   blurb: string
   outcomes: DecisionOutcome[]
   loan?: boolean
+  prize?: boolean
 }
 
-export type SpinTone = 'up' | 'flat' | 'down'
+export type SpinTone = 'up' | 'flat' | 'down' | 'jackpot'
 
 export interface SpinCue {
   title: string
@@ -139,6 +140,7 @@ export interface SpinCue {
 }
 
 export function outcomeTone(ovr: number): SpinTone {
+  if (ovr >= 4) return 'jackpot'
   if (ovr > 0) return 'up'
   if (ovr < 0) return 'down'
   return 'flat'
@@ -159,6 +161,7 @@ export function sliceLayout(outcomes: DecisionOutcome[]) {
 }
 
 const TONE_COLOR: Record<SpinTone, string> = {
+  jackpot: '#f3de8a',
   up: '#3dd68c',
   flat: '#c9aa71',
   down: '#ff6b5a',
@@ -867,10 +870,54 @@ function decisionPool(state: CareerState): CareerDecision[] {
   const role = state.you?.role ?? 'MID'
   return [
     {
+      id: 'awards',
+      prize: true,
+      title: 'Gala All-Pro',
+      blurb: 'Votos, clips y stage. Casi nunca salta el premio gordo, pero está en la ruleta.',
+      outcomes: [
+        { label: 'Fenómeno +5', chance: 0.04, ovr: 5, form: 1.4, stat: 'mentality' },
+        { label: 'All-Pro +4', chance: 0.08, ovr: 4, form: 0.8 },
+        { label: 'Mención +1', chance: 0.33, ovr: 1 },
+        { label: 'Ni nominado', chance: 0.35, ovr: 0 },
+        { label: 'Bochorno -1', chance: 0.2, ovr: -1, form: -0.5 },
+      ],
+    },
+    {
       id: 'bootcamp',
+      prize: true,
       title: 'Bootcamp de 6 semanas',
-      blurb: 'Campo coreano, scrims de mañana y review de noche. Puedes saltar un escalón o quemarte.',
-      outcomes: odds(0.55, 0.3, 0.15, [{ label: 'Mecánicas +1', stat: 'mechanics' }, { label: 'Estancado' }, { label: 'Overtraining -1' }]),
+      blurb: 'Campo coreano. Lo normal es +1; de vez en cuando rompes el techo.',
+      outcomes: [
+        { label: 'Desbloqueo +4', chance: 0.07, ovr: 4, stat: 'mechanics' },
+        { label: 'Mecánicas +1', chance: 0.43, ovr: 1, stat: 'mechanics' },
+        { label: 'Estancado', chance: 0.35, ovr: 0 },
+        { label: 'Overtraining -1', chance: 0.15, ovr: -1, form: -0.4 },
+      ],
+    },
+    {
+      id: 'soloq',
+      prize: true,
+      title: 'SoloQ hasta las 4',
+      blurb: `Grind de ${ROLE_LABEL[role]}. Challenger de verdad es raro; elo inflado no.`,
+      outcomes: [
+        { label: 'Challenger +5', chance: 0.03, ovr: 5, stat: 'laning' },
+        { label: 'Racha +4', chance: 0.07, ovr: 4, stat: 'laning' },
+        { label: 'Lane +1', chance: 0.3, ovr: 1, stat: 'laning' },
+        { label: 'Elo inflado', chance: 0.35, ovr: 0 },
+        { label: 'Hábitos malos -1', chance: 0.25, ovr: -1 },
+      ],
+    },
+    {
+      id: 'skip',
+      prize: true,
+      title: 'Saltar scrims',
+      blurb: 'Reset de oro o guerra con el staff. Puede ser +5 o −2.',
+      outcomes: [
+        { label: 'Genio +5', chance: 0.04, ovr: 5, form: 1.4 },
+        { label: 'Reset +4', chance: 0.08, ovr: 4, form: 1 },
+        { label: 'Nadie se entera', chance: 0.28, ovr: 0 },
+        { label: 'Multa y banco -2', chance: 0.6, ovr: -2, minutes: -3, form: -1.2 },
+      ],
     },
     {
       id: 'rest',
@@ -881,30 +928,35 @@ function decisionPool(state: CareerState): CareerDecision[] {
     {
       id: 'film',
       title: 'Film study con el coach',
-      blurb: 'Horas de VOD. Macro o sobrepensar cada recall.',
-      outcomes: odds(0.6, 0.3, 0.1, [{ label: 'Macro +1', stat: 'macro' }, { label: 'Sin click' }, { label: 'Parálisis -1' }]),
+      blurb: 'Horas de VOD. A veces clicás un patrón que vale un salto.',
+      outcomes: [
+        { label: 'Click +4', chance: 0.06, ovr: 4, stat: 'macro' },
+        { label: 'Macro +1', chance: 0.49, ovr: 1, stat: 'macro' },
+        { label: 'Sin click', chance: 0.3, ovr: 0 },
+        { label: 'Parálisis -1', chance: 0.15, ovr: -1 },
+      ],
     },
     {
       id: 'scrim',
       title: '5v5 a muerte',
       blurb: 'Bloque extra contra un mid-tier. Tilteo o teamfight de verdad.',
-      outcomes: odds(0.5, 0.25, 0.25, [{ label: 'Fight +1', stat: 'teamfight', form: -0.2 }, { label: 'Tablas' }, { label: 'Tilt -1', form: -0.8 }]),
+      outcomes: [
+        { label: 'Bestia +4', chance: 0.06, ovr: 4, stat: 'teamfight' },
+        { label: 'Fight +1', chance: 0.39, ovr: 1, stat: 'teamfight', form: -0.2 },
+        { label: 'Tablas', chance: 0.3, ovr: 0 },
+        { label: 'Tilt -1', chance: 0.25, ovr: -1, form: -0.8 },
+      ],
     },
     {
       id: 'start',
       title: 'Pelear el puesto',
       blurb: 'Le pides al coach más mapas. O te ganas el XI o te fricen.',
-      outcomes: odds(0.45, 0.25, 0.3, [
-        { label: 'Titular +1', minutes: 3, stat: 'mentality' },
-        { label: 'Sigue igual' },
-        { label: 'Conflicto -1', minutes: -2, form: -0.8 },
-      ]),
-    },
-    {
-      id: 'soloq',
-      title: 'SoloQ hasta las 4',
-      blurb: `Grind de ${ROLE_LABEL[role]}. Lane extra o autopilot de madrugada.`,
-      outcomes: odds(0.4, 0.35, 0.25, [{ label: 'Lane +1', stat: 'laning' }, { label: 'Elo inflado' }, { label: 'Hábitos malos -1' }]),
+      outcomes: [
+        { label: 'Dueño +4', chance: 0.05, ovr: 4, minutes: 4, stat: 'mentality' },
+        { label: 'Titular +1', chance: 0.4, ovr: 1, minutes: 3, stat: 'mentality' },
+        { label: 'Sigue igual', chance: 0.25, ovr: 0 },
+        { label: 'Conflicto -1', chance: 0.3, ovr: -1, minutes: -2, form: -0.8 },
+      ],
     },
     {
       id: 'gym',
@@ -928,7 +980,12 @@ function decisionPool(state: CareerState): CareerDecision[] {
       id: 'champs',
       title: 'Abrir el pool de champs',
       blurb: 'Dos picks nuevos para el meta. Flex o int en scrim.',
-      outcomes: odds(0.5, 0.35, 0.15, [{ label: 'Pool +1', stat: 'mechanics' }, { label: 'Sigue el OTP' }, { label: 'Int de laboratorio -1' }]),
+      outcomes: [
+        { label: 'Meta slave +4', chance: 0.06, ovr: 4, stat: 'mechanics' },
+        { label: 'Pool +1', chance: 0.44, ovr: 1, stat: 'mechanics' },
+        { label: 'Sigue el OTP', chance: 0.35, ovr: 0 },
+        { label: 'Int de laboratorio -1', chance: 0.15, ovr: -1 },
+      ],
     },
     {
       id: 'mental',
@@ -937,26 +994,26 @@ function decisionPool(state: CareerState): CareerDecision[] {
       outcomes: odds(0.45, 0.45, 0.1, [{ label: 'Mental +1', stat: 'mentality', form: 0.8 }, { label: 'Hablar por hablar' }, { label: 'Sobrepensar -1' }]),
     },
     {
-      id: 'skip',
-      title: 'Saltar scrims',
-      blurb: 'Te tomas la semana. Puede ser reset de oro o guerra con el staff. +2 o −2.',
-      outcomes: odds(0.22, 0.28, 0.5, [
-        { label: 'Reset +2', ovr: 2, form: 1.2 },
-        { label: 'Nadie se entera', ovr: 0 },
-        { label: 'Multa y banco -2', ovr: -2, minutes: -3, form: -1.2 },
-      ]),
-    },
-    {
       id: 'vod-enemy',
       title: 'Estudiar al rival',
       blurb: 'Tres series del primer seed. Ventaja de draft o te vuelves predecible.',
-      outcomes: odds(0.5, 0.35, 0.15, [{ label: 'Macro +1', stat: 'macro' }, { label: 'Info tibia' }, { label: 'Te leen -1' }]),
+      outcomes: [
+        { label: 'Leído +4', chance: 0.05, ovr: 4, stat: 'macro' },
+        { label: 'Macro +1', chance: 0.45, ovr: 1, stat: 'macro' },
+        { label: 'Info tibia', chance: 0.35, ovr: 0 },
+        { label: 'Te leen -1', chance: 0.15, ovr: -1 },
+      ],
     },
     {
       id: 'duo',
       title: 'Duo con el companion',
       blurb: 'Synergy de calle. O encajáis o os peleáis por el lado.',
-      outcomes: odds(0.48, 0.32, 0.2, [{ label: 'Química +1', stat: 'teamfight', form: 0.5 }, { label: 'Normal' }, { label: 'Vestuario frío -1', form: -0.6 }]),
+      outcomes: [
+        { label: 'Telepatía +4', chance: 0.05, ovr: 4, stat: 'teamfight', form: 0.8 },
+        { label: 'Química +1', chance: 0.43, ovr: 1, stat: 'teamfight', form: 0.5 },
+        { label: 'Normal', chance: 0.32, ovr: 0 },
+        { label: 'Vestuario frío -1', chance: 0.2, ovr: -1, form: -0.6 },
+      ],
     },
   ]
 }
@@ -967,8 +1024,18 @@ function offerDecisions(state: CareerState): CareerDecision[] {
   const slot = youSlot(state)
   const loan = loanTarget(state)
   const pool = decisionPool(state)
-  let picks = pickN(pool, 3, rng)
+  const prizes = pool.filter((d) => d.prize)
+  const rest = pool.filter((d) => !d.prize)
+  const prize = prizes.length ? pickN(prizes, 1, rng)[0] : undefined
+  const others = pickN(
+    rest.filter((d) => d.id !== prize?.id),
+    prize ? 2 : 3,
+    rng,
+  )
+  let picks = prize ? [prize, ...others] : others
   if (loan && club && (slot === 'proyecto' || slot === 'rotacion') && state.age <= 23) {
+    const keptPrize = picks.filter((d) => d.prize).slice(0, 1)
+    const fill = picks.filter((d) => !d.prize)
     picks = [
       {
         id: 'loan',
@@ -981,8 +1048,9 @@ function offerDecisions(state: CareerState): CareerDecision[] {
           { label: 'No encajas -1', form: -0.5 },
         ]),
       },
-      ...picks.slice(0, 2),
-    ]
+      ...keptPrize,
+      ...fill,
+    ].slice(0, 3)
     state.loanOffer = loan
   } else {
     state.loanOffer = null
