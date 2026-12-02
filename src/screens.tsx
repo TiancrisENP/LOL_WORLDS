@@ -387,8 +387,9 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
         <RiftMap
           blue={roleMap(roster)}
           red={roleMap(match.opponent.players)}
-          fogRed={!series.scouted}
           size="lg"
+          clash={series.phase === 'live' || series.phase === 'call'}
+          clashKey={`${match.id}-${series.games.length}-${series.phase}`}
         />
         <div className="rift-legend">
           <span className="blue">{state.teamTag} · azul</span>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { FINISH_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
 import { overall, variantYears } from './engine'
 import { usePlayerImage } from './usePlayerImage'
@@ -31,6 +31,48 @@ const RED_SPOT: Record<Role, { x: number; y: number }> = {
   MID: { x: 58, y: 42 },
   ADC: { x: 84, y: 70 },
   SUP: { x: 76, y: 60 },
+}
+
+/** Where each lane meets during a map clash. */
+const CLASH_SPOT: Record<Role, { x: number; y: number }> = {
+  TOP: { x: 22, y: 16 },
+  JGL: { x: 50, y: 40 },
+  MID: { x: 49, y: 50 },
+  ADC: { x: 79, y: 76 },
+  SUP: { x: 67, y: 68 },
+}
+
+export const RIFT_CLASH_MS = 1180
+
+export function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** Plays the rift clash, then runs `then`. Skips the wait if reduced motion is on. */
+export function useRiftClash() {
+  const [clash, setClash] = useState(false)
+  const pending = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!clash) return
+    const ms = prefersReducedMotion() ? 0 : RIFT_CLASH_MS
+    const t = window.setTimeout(() => {
+      const fn = pending.current
+      pending.current = null
+      setClash(false)
+      fn?.()
+    }, ms)
+    return () => window.clearTimeout(t)
+  }, [clash])
+  const play = (then: () => void) => {
+    if (clash) return
+    if (prefersReducedMotion()) {
+      then()
+      return
+    }
+    pending.current = then
+    setClash(true)
+  }
+  return { clash, play, busy: clash }
 }
 
 /** Single-team showcase: spread across the whole rift. */
@@ -191,6 +233,9 @@ function RiftPin({
   fog,
   disabled,
   onPick,
+  side,
+  you,
+  delay,
 }: {
   role: Role
   player?: Player | null
@@ -200,15 +245,30 @@ function RiftPin({
   fog?: boolean
   disabled?: boolean
   onPick?: () => void
+  side?: 'blue' | 'red'
+  you?: boolean
+  delay?: number
 }) {
   const color = ROLE_COLOR[role]
   const compact = size !== 'lg'
   const Tag = onPick ? 'button' : 'div'
   const empty = !player
+  const clash = CLASH_SPOT[role]
   return (
     <Tag
-      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''}`}
-      style={{ left: `${x}%`, top: `${y}%`, zIndex: Math.round(y) }}
+      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''} ${side ? `side-${side}` : ''} ${you ? 'you' : ''}`}
+      style={
+        {
+          left: `${x}%`,
+          top: `${y}%`,
+          zIndex: you ? 88 : Math.round(y),
+          '--x': `${x}%`,
+          '--y': `${y}%`,
+          '--cx': `${clash.x}%`,
+          '--cy': `${clash.y}%`,
+          '--delay': `${delay ?? 0}s`,
+        } as CSSProperties
+      }
       title={player && !fog ? player.note : ROLE_LABEL[role]}
       {...(onPick
         ? { type: 'button' as const, disabled: disabled || empty }
@@ -248,6 +308,9 @@ export function RiftMap({
   size = 'md',
   onPick,
   lockedRoles,
+  clash,
+  clashKey,
+  youId,
 }: {
   blue?: Partial<Record<Role, Player | null | undefined>>
   red?: Partial<Record<Role, Player | null | undefined>>
@@ -255,39 +318,60 @@ export function RiftMap({
   size?: 'sm' | 'md' | 'lg'
   onPick?: (player: Player) => void
   lockedRoles?: Partial<Record<Role, boolean>>
+  clash?: boolean
+  clashKey?: string | number
+  youId?: string
 }) {
   const vs = Boolean(red)
   const spots = vs ? BLUE_SPOT : SHOW_SPOT
   return (
-    <div className={`rift rift-${size}`}>
-      <div className="rift-board">
-        <RiftArt />
+    <div
+      className={`rift rift-${size}${vs ? ' vs' : ''}${clash ? ' clash' : ''}`}
+      role="img"
+      aria-label={vs ? 'Mapa de la serie' : 'Mapa'}
+      aria-busy={clash || undefined}
+    >
+      <div key={String(clashKey ?? 'rift')} className="rift-layer">
+        <div className="rift-board">
+          <RiftArt />
+          {vs ? (
+            <div className="rift-fx" aria-hidden>
+              <i className="rift-shock" />
+              <span className="rift-vs">VS</span>
+            </div>
+          ) : null}
+        </div>
+        {ROLES.map((role, i) => (
+          <RiftPin
+            key={`b-${role}`}
+            role={role}
+            player={blue?.[role]}
+            x={spots[role].x}
+            y={spots[role].y}
+            size={size}
+            side={vs ? 'blue' : undefined}
+            you={Boolean(youId && blue?.[role]?.id === youId)}
+            delay={i * 0.05}
+            disabled={Boolean(lockedRoles?.[role])}
+            onPick={onPick && blue?.[role] ? () => onPick(blue[role]!) : undefined}
+          />
+        ))}
+        {vs
+          ? ROLES.map((role, i) => (
+              <RiftPin
+                key={`r-${role}`}
+                role={role}
+                player={red?.[role]}
+                x={RED_SPOT[role].x}
+                y={RED_SPOT[role].y}
+                size={size}
+                side="red"
+                delay={0.08 + i * 0.05}
+                fog={fogRed}
+              />
+            ))
+          : null}
       </div>
-      {ROLES.map((role) => (
-        <RiftPin
-          key={`b-${role}`}
-          role={role}
-          player={blue?.[role]}
-          x={spots[role].x}
-          y={spots[role].y}
-          size={size}
-          disabled={Boolean(lockedRoles?.[role])}
-          onPick={onPick && blue?.[role] ? () => onPick(blue[role]!) : undefined}
-        />
-      ))}
-      {vs
-        ? ROLES.map((role) => (
-            <RiftPin
-              key={`r-${role}`}
-              role={role}
-              player={red?.[role]}
-              x={RED_SPOT[role].x}
-              y={RED_SPOT[role].y}
-              size={size}
-              fog={fogRed}
-            />
-          ))
-        : null}
     </div>
   )
 }

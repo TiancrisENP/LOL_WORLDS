@@ -3,6 +3,8 @@ import {
   CAREER_CLUBS,
   CAREER_REGIONS,
   buildCareerWorlds,
+  careerBlueSide,
+  careerOppSide,
   careerOvr,
   hydrateCareer,
   initialCareer,
@@ -434,6 +436,38 @@ describe('year transitions and hydration', () => {
     expect(next.minutesMod).toBe(0)
     expect(next.year).toBe(state.year + 1)
     expect(next.stage).toBe('spring')
+  })
+
+  it('puts you on blue side in your lane', () => {
+    const state = playing('worlds')
+    const blue = careerBlueSide(state)
+    expect(blue.MID?.name).toBe('Probe')
+    expect(blue.TOP).toBeUndefined()
+  })
+
+  it('builds a stable red-side roster without storing it on the series', () => {
+    const series: WorldsSeries = {
+      id: 'qf',
+      label: 'Cuartos',
+      opponent: 'Gen.G',
+      oppShort: 'GEN',
+      power: 93,
+      bestOf: 5,
+      playerScore: 0,
+      enemyScore: 0,
+      result: null,
+    }
+    const a = careerOppSide(series, 2026)
+    const b = careerOppSide(series, 2026)
+    expect(Object.keys(a)).toEqual(['TOP', 'JGL', 'MID', 'ADC', 'SUP'])
+    expect(Object.values(a).map((p) => p?.name)).toEqual(Object.values(b).map((p) => p?.name))
+    expect(Object.values(a).every((p) => p?.teamShort === 'GEN')).toBe(true)
+    const other = careerOppSide({ ...series, id: 'sf' }, 2026)
+    expect(Object.values(other).map((p) => p?.name).join()).not.toBe(
+      Object.values(a)
+        .map((p) => p?.name)
+        .join(),
+    )
   })
 
   it('hydrates missing career fields without wiping progress', () => {

@@ -4,7 +4,9 @@ import {
   CAREER_STATS,
   CLUB_ROLE_LABEL,
   STAT_LABEL,
+  careerBlueSide,
   careerOvr,
+  careerOppSide,
   careerRail,
   careerRecapText,
   careerSummary,
@@ -35,7 +37,7 @@ import {
 } from './careerSim'
 import { cupImage, cupKindClass } from './cups'
 import { REGION_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
-import { Avatar, CopyTextButton, Crest, RolePickMap } from './ui'
+import { Avatar, CopyTextButton, Crest, RiftMap, RolePickMap, useRiftClash } from './ui'
 import type { Region, Role, Style } from './types'
 
 const STYLES: Style[] = ['aggressive', 'control', 'carry', 'utility', 'tempo']
@@ -472,6 +474,7 @@ function IntlDesk({
   dispatch: (a: CareerAction) => void
   kind: 'msi' | 'worlds'
 }) {
+  const { clash, play, busy } = useRiftClash()
   const list = kind === 'msi' ? state.msi : state.worlds
   const index = kind === 'msi' ? state.msiIndex : state.worldsIndex
   const series = list[index]
@@ -479,10 +482,21 @@ function IntlDesk({
   const need = seriesNeed(series)
   const mapNo = series.playerScore + series.enemyScore + 1
   const swiss = kind === 'worlds' ? swissRecord(list) : null
+  const blue = careerBlueSide(state)
+  const red = careerOppSide(series, state.year)
+  const playMap = (plan: CareerPlan) => {
+    play(() =>
+      dispatch({
+        type: 'PLAY_MAP',
+        plan,
+        seriesId: series.id,
+        map: series.playerScore + series.enemyScore,
+      }),
+    )
+  }
   return (
     <div className="panel">
       <YouCard state={state} />
-      <CareerTable state={state} />
       <div className="kicker" style={{ marginTop: 16 }}>
         {kind === 'msi' ? 'MSI' : 'Worlds'} {state.year}
         {swiss && series.id.startsWith('swiss') ? ` · Swiss ${swiss.wins}-${swiss.losses}` : ''}
@@ -508,25 +522,33 @@ function IntlDesk({
           <div className="score">{series.enemyScore}</div>
         </div>
       </div>
+      <div className="rift-wrap match">
+        <RiftMap
+          blue={blue}
+          red={red}
+          size="lg"
+          clash={clash}
+          youId={state.you?.id}
+        />
+        <div className="rift-legend">
+          <span className="blue">{state.club?.short ?? 'Tú'} · azul</span>
+          <span className="red">{series.oppShort} · rojo</span>
+        </div>
+      </div>
       <div className="grid-3">
         {PLANS.map((p) => (
           <button
             key={p.id}
             className="choice"
-            onClick={() =>
-              dispatch({
-                type: 'PLAY_MAP',
-                plan: p.id,
-                seriesId: series.id,
-                map: series.playerScore + series.enemyScore,
-              })
-            }
+            disabled={busy}
+            onClick={() => playMap(p.id)}
           >
             <h3>{p.title}</h3>
-            <p className="note">{p.blurb}</p>
+            <p className="note">{busy ? 'Enfrentamiento en el mapa…' : p.blurb}</p>
           </button>
         ))}
       </div>
+      <CareerTable state={state} />
     </div>
   )
 }

@@ -375,6 +375,10 @@ button:focus-visible {
   max-width: 420px;
   aspect-ratio: 1;
 }
+.rift-layer {
+  position: absolute;
+  inset: 0;
+}
 .rift-board {
   position: absolute;
   inset: 0;
@@ -466,6 +470,106 @@ button:focus-visible {
   transform: scale(1.08);
 }
 .role-pick .rift-pin.on .rift-tag { color: #f3de8a; }
+
+.rift-pin.side-blue :is(.avatar, .rift-hole) {
+  box-shadow: 0 0 0 2px #4a88d4, 0 0 12px rgba(74, 136, 212, 0.45);
+}
+.rift-pin.side-red :is(.avatar, .rift-hole) {
+  box-shadow: 0 0 0 2px #c45a4a, 0 0 12px rgba(196, 90, 74, 0.5);
+}
+.rift-pin.you :is(.avatar, .rift-hole) {
+  box-shadow: 0 0 0 2px #c8a96a, 0 0 16px rgba(200, 169, 106, 0.75);
+}
+.rift-pin.side-blue .rift-tag { color: #b9d4ff; }
+.rift-pin.side-red .rift-tag { color: #ffb4aa; }
+.rift-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 70;
+}
+.rift-shock {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(80, 199, 213, 0.9);
+  box-shadow: 0 0 18px rgba(200, 169, 106, 0.55);
+  transform: translate(-50%, -50%) scale(0.15);
+  opacity: 0;
+}
+.rift-vs {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  font-family: Cinzel, 'Times New Roman', serif;
+  font-size: clamp(22px, 6vw, 34px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #e8e3d5;
+  text-shadow: 0 0 18px rgba(200, 169, 106, 0.9), 0 2px 8px #000;
+  opacity: 0;
+}
+.rift.vs .rift-pin.side-blue,
+.rift.vs .rift-pin.side-red {
+  animation: rift-enter 0.7s cubic-bezier(0.2, 0.8, 0.22, 1) both;
+  animation-delay: var(--delay, 0s);
+}
+.rift.vs .rift-pin.side-blue { --from-x: -14px; --from-y: 16px; }
+.rift.vs .rift-pin.side-red { --from-x: 16px; --from-y: -16px; }
+.rift.clash .rift-pin.side-blue,
+.rift.clash .rift-pin.side-red {
+  animation: rift-clash-charge 1.15s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation-delay: 0s;
+}
+.rift.clash .rift-shock {
+  animation: rift-shock 0.72s ease-out 0.36s both;
+}
+.rift.clash .rift-vs {
+  animation: rift-vs-pop 1.15s ease both;
+}
+@keyframes rift-enter {
+  from {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--from-x, 0px)), calc(-58% + var(--from-y, 0px))) scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -58%) scale(1);
+  }
+}
+@keyframes rift-clash-charge {
+  0% { left: var(--x); top: var(--y); }
+  40% {
+    left: var(--cx);
+    top: var(--cy);
+    transform: translate(-50%, -58%) scale(1.12);
+  }
+  52% {
+    left: var(--cx);
+    top: var(--cy);
+    transform: translate(-50%, -58%) scale(1.22);
+    filter: brightness(1.35);
+  }
+  100% {
+    left: var(--x);
+    top: var(--y);
+    transform: translate(-50%, -58%) scale(1);
+  }
+}
+@keyframes rift-shock {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.2); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(16); }
+}
+@keyframes rift-vs-pop {
+  0%, 28% { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  42% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.05); }
+}
 
 .auth-bar {
   display: flex;
@@ -720,6 +824,11 @@ button:focus-visible {
 .ct-cup.lpl { box-shadow: 0 0 0 1px rgba(232,80,80,0.4); }
 .ct-cup.lec { box-shadow: 0 0 0 1px rgba(80,199,213,0.4); }
 .ct-cup.lcs { box-shadow: 0 0 0 1px rgba(255,120,40,0.4); }
+.ct-cup.cblol { box-shadow: 0 0 0 1px rgba(0, 80, 200, 0.4); }
+.ct-cup.lla { box-shadow: 0 0 0 1px rgba(220, 40, 40, 0.45); }
+.ct-cup.pcs { box-shadow: 0 0 0 1px rgba(80, 140, 220, 0.4); }
+.ct-cup.vcs { box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.45); }
+.ct-cup.ljl { box-shadow: 0 0 0 1px rgba(160, 180, 200, 0.4); }
 .ct-cup.split { box-shadow: 0 0 0 1px rgba(212,175,55,0.35); }
 .palmares .ct-cup {
   width: 40px;
@@ -1739,4 +1848,9 @@ footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   .cup-fanfare-bits { display: none; }
   .ovr-spin { animation: none; }
   .ovr-wheel { transition: none !important; }
+  .rift.vs .rift-pin.side-blue,
+  .rift.vs .rift-pin.side-red,
+  .rift.clash .rift-pin,
+  .rift.clash .rift-shock,
+  .rift.clash .rift-vs { animation: none; }
 }
