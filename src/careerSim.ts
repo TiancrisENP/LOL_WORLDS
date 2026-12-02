@@ -1047,7 +1047,7 @@ function decisionPool(state: CareerState): CareerDecision[] {
       id: 'awards',
       prize: true,
       title: 'Gala All-Pro',
-      blurb: 'Votos, clips y stage. Como Copero: subes o bajas, sin quedarte en medio.',
+      blurb: 'Votos, clips y stage. Subes o bajas, sin quedarte en medio.',
       outcomes: odds(0.62, {
         up: { label: 'All-Pro +1', stat: 'mentality', form: 0.6 },
         down: { label: 'Bochorno -1', form: -0.5 },

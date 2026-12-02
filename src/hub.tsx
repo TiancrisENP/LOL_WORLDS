@@ -20,10 +20,12 @@ const RITES = ['Draft', 'Coach', 'Bootcamp', 'Parche', 'Serie', 'Copa']
 export function Hub({
   onStart,
   onCareer,
+  onNewCareer,
   careerSave = false,
 }: {
   onStart: (v: { name: string; tag: string; color: string; identity: Style; difficulty: Difficulty }) => void
   onCareer: () => void
+  onNewCareer?: () => void
   careerSave?: boolean
 }) {
   const {
@@ -218,6 +220,11 @@ export function Hub({
         <button className={careerSave ? 'btn solid' : 'btn ghost'} onClick={() => onCareer()}>
           Simulador de carrera
         </button>
+        {careerSave ? (
+          <button className="btn ghost" onClick={() => onNewCareer?.()}>
+            Nueva carrera
+          </button>
+        ) : null}
         <a className="btn ghost" href="#hub-campaign-title">
           Nueva campaña
         </a>
@@ -229,7 +236,7 @@ export function Hub({
           <h2 id="hub-career-title">Simulador de carrera</h2>
           <p className="lead">
             {careerSave
-              ? 'Tienes una temporada guardada. Entra para continuar donde la dejaste.'
+              ? 'Tienes una temporada guardada. Continúa donde la dejaste o empieza otra desde cero.'
               : 'Tú eres el jugador: región, lane, Spring, MSI, Summer y Worlds.'}
           </p>
           <div className="career-grid hub-career-stats">
@@ -257,9 +264,19 @@ export function Hub({
               </div>
             </div>
           </div>
-          <button className={careerSave ? 'btn solid hub-career-cta' : 'btn ghost hub-career-cta'} onClick={() => onCareer()}>
-            {careerSave ? 'Continuar temporada' : 'Entrar al circuito'}
-          </button>
+          <div className="hub-career-actions">
+            <button
+              className={careerSave ? 'btn solid hub-career-cta' : 'btn ghost hub-career-cta'}
+              onClick={() => onCareer()}
+            >
+              {careerSave ? 'Continuar temporada' : 'Entrar al circuito'}
+            </button>
+            {careerSave ? (
+              <button className="btn ghost hub-career-cta" onClick={() => onNewCareer?.()}>
+                Nueva carrera
+              </button>
+            ) : null}
+          </div>
         </section>
 
         <section className="hub-portal" aria-labelledby="hub-campaign-title">

@@ -1277,6 +1277,11 @@ button:focus-visible {
   margin: 0 0 14px;
 }
 .hub-career-stats .career-card.wide { grid-column: 1 / -1; }
+.hub-career-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .hub-career-cta { width: 100%; }
 .rite-strip {
   display: flex;

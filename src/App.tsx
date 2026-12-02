@@ -44,6 +44,7 @@ function AppShell() {
   const stageRef = useRef(career.stage)
   const loadedUid = useRef<string | null | undefined>(undefined)
   const pendingOpen = useRef(false)
+  const pendingNew = useRef(false)
   const uid = user?.uid ?? null
   const isAnonymous = Boolean(user?.isAnonymous)
 
@@ -98,6 +99,7 @@ function AppShell() {
   const openCareer = useCallback(() => {
     if (!ready || !slotReady) {
       pendingOpen.current = true
+      pendingNew.current = false
       return
     }
     pendingOpen.current = false
@@ -110,9 +112,22 @@ function AppShell() {
     runCareer({ type: 'BEGIN' })
   }, [uid, isAnonymous, runCareer, ready, slotReady])
 
+  const startNewCareer = useCallback(() => {
+    if (!ready || !slotReady) {
+      pendingNew.current = true
+      pendingOpen.current = false
+      return
+    }
+    pendingNew.current = false
+    setGmSetup(null)
+    runCareer({ type: 'BEGIN' })
+  }, [ready, slotReady, runCareer])
+
   useEffect(() => {
-    if (ready && slotReady && pendingOpen.current) openCareer()
-  }, [ready, slotReady, openCareer])
+    if (!ready || !slotReady) return
+    if (pendingNew.current) startNewCareer()
+    else if (pendingOpen.current) openCareer()
+  }, [ready, slotReady, openCareer, startNewCareer])
 
   const closeGm = useCallback(() => setGmSetup(null), [])
   const careerSave = shouldPersistCareer(
@@ -163,6 +178,7 @@ function AppShell() {
         {!inCareer && !inGm ? (
           <Hub
             onCareer={openCareer}
+            onNewCareer={startNewCareer}
             careerSave={careerSave}
             onStart={(v) => {
               setGmSetup(v)

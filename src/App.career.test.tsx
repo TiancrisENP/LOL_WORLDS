@@ -51,6 +51,23 @@ describe('App career slot', () => {
     })
   })
 
+  it('starts a new career from the hub without opening the save', async () => {
+    const user = userEvent.setup()
+    saveLocalCareer('uid-a', playingCareer('spring'))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continuar temporada' })).toBeInTheDocument()
+    })
+    await user.click(screen.getAllByRole('button', { name: 'Nueva carrera' })[0])
+    expect(confirm).toHaveBeenCalled()
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Tu carta, tu región, tu lane/i })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('heading', { name: /Simula el split de primavera/i })).not.toBeInTheDocument()
+    confirm.mockRestore()
+  })
+
   it('keeps the save when the player cancels a new career', async () => {
     const user = userEvent.setup()
     const retired = playingCareer('retired')

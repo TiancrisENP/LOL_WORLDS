@@ -63,6 +63,18 @@ describe('Hub states', () => {
     await user.click(screen.getByRole('button', { name: 'Continuar temporada' }))
     expect(onCareer).toHaveBeenCalledTimes(1)
   })
+
+  it('offers a new career beside continue when a save exists', async () => {
+    const user = userEvent.setup()
+    const onCareer = vi.fn()
+    const onNewCareer = vi.fn()
+    render(<Hub onStart={() => {}} onCareer={onCareer} onNewCareer={onNewCareer} careerSave />)
+    const news = screen.getAllByRole('button', { name: 'Nueva carrera' })
+    expect(news.length).toBeGreaterThan(0)
+    await user.click(news[0])
+    expect(onNewCareer).toHaveBeenCalledTimes(1)
+    expect(onCareer).not.toHaveBeenCalled()
+  })
 })
 
 describe('DraftPlayer', () => {
