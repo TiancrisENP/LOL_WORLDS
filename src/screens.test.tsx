@@ -1,13 +1,15 @@
 /** @vitest-environment jsdom */
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TEAMS } from './data'
-import { initialState } from './engine'
+import { initialState, reduce } from './engine'
 import { Hub } from './hub'
-import { DraftPlayer } from './screens'
+import { DraftPlayer, SeriesScreen } from './screens'
 import { authStub, resetAuthStub } from './test/authMock'
+import { patchedState } from './test/fixtures'
 import { CopyTextButton } from './ui'
+import type { GameState } from './types'
 
 afterEach(() => {
   cleanup()
@@ -122,5 +124,70 @@ describe('copy recap', () => {
     await user.click(screen.getByRole('button', { name: 'Copiar recap' }))
     expect(writeText).toHaveBeenCalledWith('Mayhem DLE')
     expect(await screen.findByRole('button', { name: 'Copiado' })).toBeInTheDocument()
+  })
+})
+
+function seriesAt(phase: 'prep' | 'call' | 'live'): GameState {
+  let state = reduce(patchedState(21), { type: 'ACK_PATCH' })
+  state.needsPlayin = false
+  state = reduce(state, { type: 'ACK_DRAW' })
+  const prep = state.currentMatch?.series?.prepOptions[0]
+  state = reduce(state, { type: 'PREP', id: prep! })
+  if (phase === 'prep') return state
+  state = reduce(state, { type: 'CONFIRM_DRAFT' })
+  if (phase === 'call') return state
+  return reduce(state, { type: 'MAKE_CALL', id: 'force' })
+}
+
+describe('SeriesScreen live desk', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('puts the simulation tape beside the map and hides roster strips', () => {
+    const state = seriesAt('live')
+    const { container } = render(<SeriesScreen state={state} dispatch={() => {}} />)
+    expect(screen.getByLabelText('Mapa de la serie')).toBeInTheDocument()
+    expect(container.querySelector('.sim-desk .sim-tape .ticker')).toBeTruthy()
+    expect(screen.getByText('Simulación')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Saltar simulación/i })).toBeInTheDocument()
+    expect(container.querySelector('.sim-desk')?.querySelector('.roster-strip')).toBeFalsy()
+  })
+
+  it('keeps timeout calls beside the map', () => {
+    const state = seriesAt('call')
+    const { container } = render(<SeriesScreen state={state} dispatch={() => {}} />)
+    expect(container.querySelector('.sim-desk')).toBeTruthy()
+    expect(screen.getByText(/Timeout táctico/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Forzar/i })).toBeInTheDocument()
+  })
+
+  it('plays a clash before entering the map', async () => {
+    vi.useFakeTimers()
+    const state = seriesAt('prep')
+    const dispatch = vi.fn()
+    render(<SeriesScreen state={state} dispatch={dispatch} />)
+    fireEvent.click(screen.getByRole('button', { name: /entrar al mapa/i }))
+    expect(screen.getByRole('img', { name: 'Mapa de la serie' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText(/entran al rift/i)).toBeInTheDocument()
+    expect(dispatch).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1300)
+    })
+    expect(dispatch).toHaveBeenCalledWith({ type: 'CONFIRM_DRAFT' })
+  })
+
+  it('plays a clash before simulating the map', async () => {
+    vi.useFakeTimers()
+    const state = seriesAt('call')
+    const dispatch = vi.fn()
+    render(<SeriesScreen state={state} dispatch={dispatch} />)
+    fireEvent.click(screen.getByRole('button', { name: /Forzar/i }))
+    expect(screen.getByText(/entran al rift/i)).toBeInTheDocument()
+    expect(dispatch).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1300)
+    })
+    expect(dispatch).toHaveBeenCalledWith({ type: 'MAKE_CALL', id: 'force' })
   })
 })

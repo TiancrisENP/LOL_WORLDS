@@ -22,7 +22,7 @@ import {
   toRecord,
 } from './engine'
 import type { Action, GameState } from './engine'
-import { Avatar, CopyTextButton, Crest, FinishBadge, PlayerCard, RiftMap, RosterDock, TeamCard, roleMap } from './ui'
+import { Avatar, CopyTextButton, Crest, FinishBadge, PlayerCard, RiftMap, RosterDock, TeamCard, roleMap, useRiftClash } from './ui'
 import type { CallId, DraftPlan, Player, PlayerGameStats } from './types'
 
 export function DraftTeam({ state, dispatch }: { state: GameState; dispatch: (a: Action) => void }) {
@@ -349,6 +349,7 @@ export function DrawScreen({ state, dispatch }: { state: GameState; dispatch: (a
 }
 
 export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: (a: Action) => void }) {
+  const { clash, play, busy } = useRiftClash()
   const match = state.currentMatch
   const series = match?.series
   if (!match || !series || !match.opponent) return <div className="panel">Sin serie activa.</div>
@@ -361,6 +362,77 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
   const roster = rosterList(state)
   const hintPlan = series.scouted ? recommendedPlan(state) : null
   const star = match.opponent.players.slice().sort((a, b) => overall(b) - overall(a))[0]
+  const besideMap = clash || series.phase === 'live' || series.phase === 'call'
+  const hideStrips = besideMap
+
+  const map = (
+    <div className="rift-wrap match">
+      <RiftMap
+        blue={roleMap(roster)}
+        red={roleMap(match.opponent.players)}
+        size="lg"
+        clash={clash}
+        clashKey={`${match.id}-${series.games.length}-${clash ? 'in' : series.phase}`}
+      />
+      <div className="rift-legend">
+        <span className="blue">{state.teamTag} · azul</span>
+        <span className="red">{match.opponent.tag} · rojo</span>
+      </div>
+    </div>
+  )
+
+  const tape =
+    clash && series.phase !== 'live' ? (
+      <div className="sim-boot" role="status">
+        <div className="kicker">Simulación</div>
+        <h2>Los equipos entran al rift</h2>
+        <p className="lead">Blue y rojo cargan las calles. El mapa se decide en unos segundos.</p>
+      </div>
+    ) : series.phase === 'live' && last ? (
+      <LiveTape
+        events={last.events}
+        result={last.scoreLine}
+        potg={last.potg}
+        killScore={last.killScore ?? '0-0'}
+        stats={last.stats ?? []}
+        leftName={state.teamTag}
+        rightName={match.opponent.tag}
+        onDone={() => dispatch({ type: 'ADVANCE' })}
+        cta={series.playerScore >= need || series.enemyScore >= need ? 'Ver resultado de serie' : 'Siguiente mapa'}
+      />
+    ) : series.phase === 'call' && series.pendingCall ? (
+      <>
+        <div className="kicker">Timeout táctico · {series.pendingCall.minute}:00</div>
+        <h2>Lectura de mapa</h2>
+        <p className="lead">{series.pendingCall.text}</p>
+        {series.pendingCall.hint ? (
+          <p className="note">El coach señala el cuaderno: {CALL_INFO[series.pendingCall.hint].title}.</p>
+        ) : null}
+        <div className="grid-2">
+          {(Object.keys(CALL_INFO) as CallId[]).map((id) => (
+            <button
+              key={id}
+              className="choice"
+              disabled={busy}
+              onClick={() => play(() => dispatch({ type: 'MAKE_CALL', id }))}
+            >
+              <b>{CALL_INFO[id].title}</b>
+              <p className="note">{CALL_INFO[id].blurb}</p>
+            </button>
+          ))}
+        </div>
+        <button
+          className="btn ghost"
+          style={{ marginTop: 14 }}
+          disabled={series.timeoutUsed || state.timeoutsLeft <= 0 || busy}
+          onClick={() => dispatch({ type: 'TIMEOUT' })}
+        >
+          {series.timeoutUsed
+            ? 'Timeout usado'
+            : `Timeout de coach · revela la lectura (${state.timeoutsLeft} left)`}
+        </button>
+      </>
+    ) : null
 
   return (
     <div className="panel">
@@ -383,28 +455,25 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
         </div>
       </div>
 
-      <div className="rift-wrap match">
-        <RiftMap
-          blue={roleMap(roster)}
-          red={roleMap(match.opponent.players)}
-          size="lg"
-          clash={series.phase === 'live' || series.phase === 'call'}
-          clashKey={`${match.id}-${series.games.length}-${series.phase}`}
-        />
-        <div className="rift-legend">
-          <span className="blue">{state.teamTag} · azul</span>
-          <span className="red">{match.opponent.tag} · rojo</span>
+      {besideMap && tape ? (
+        <div className="sim-desk">
+          {map}
+          <div className="sim-tape">{tape}</div>
         </div>
-      </div>
-      <div className="grid-2" style={{ marginBottom: 14 }}>
-        <RosterStrip players={roster} title={state.teamName} form={state.form} kda={state.seasonKda} showPower />
-        <RosterStrip
-          players={match.opponent.players}
-          title={match.opponent.name}
-          showPower={series.scouted}
-          fog={!series.scouted}
-        />
-      </div>
+      ) : (
+        map
+      )}
+      {hideStrips ? null : (
+        <div className="grid-2" style={{ marginBottom: 14 }}>
+          <RosterStrip players={roster} title={state.teamName} form={state.form} kda={state.seasonKda} showPower />
+          <RosterStrip
+            players={match.opponent.players}
+            title={match.opponent.name}
+            showPower={series.scouted}
+            fog={!series.scouted}
+          />
+        </div>
+      )}
 
       {series.phase === 'camp' ? (
         <>
@@ -424,7 +493,7 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
         </>
       ) : null}
 
-      {series.phase === 'prep' ? (
+      {series.phase === 'prep' && !clash ? (
         <>
           <h2>Plan de draft · mapa {series.games.length + 1}</h2>
           <p className="lead">
@@ -500,53 +569,11 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
           />
           <p className="note">Si no eliges, el staff auto-pickea y pierdes filo.</p>
           <div className="row" style={{ marginTop: 16 }}>
-            <button className="btn solid" onClick={() => dispatch({ type: 'CONFIRM_DRAFT' })}>
+            <button className="btn solid" disabled={busy} onClick={() => play(() => dispatch({ type: 'CONFIRM_DRAFT' }))}>
               Cerrar draft · entrar al mapa
             </button>
           </div>
         </>
-      ) : null}
-
-      {series.phase === 'call' && series.pendingCall ? (
-        <>
-          <h2>Timeout táctico · {series.pendingCall.minute}:00</h2>
-          <p className="lead">{series.pendingCall.text}</p>
-          {series.pendingCall.hint ? (
-            <p className="note">El coach señala el cuaderno: {CALL_INFO[series.pendingCall.hint].title}.</p>
-          ) : null}
-          <div className="grid-2">
-            {(Object.keys(CALL_INFO) as CallId[]).map((id) => (
-              <button key={id} className="choice" onClick={() => dispatch({ type: 'MAKE_CALL', id })}>
-                <b>{CALL_INFO[id].title}</b>
-                <p className="note">{CALL_INFO[id].blurb}</p>
-              </button>
-            ))}
-          </div>
-          <button
-            className="btn ghost"
-            style={{ marginTop: 14 }}
-            disabled={series.timeoutUsed || state.timeoutsLeft <= 0}
-            onClick={() => dispatch({ type: 'TIMEOUT' })}
-          >
-            {series.timeoutUsed
-              ? 'Timeout usado'
-              : `Timeout de coach · revela la lectura (${state.timeoutsLeft} left)`}
-          </button>
-        </>
-      ) : null}
-
-      {series.phase === 'live' && last ? (
-        <LiveTape
-          events={last.events}
-          result={last.scoreLine}
-          potg={last.potg}
-          killScore={last.killScore ?? '0-0'}
-          stats={last.stats ?? []}
-          leftName={state.teamTag}
-          rightName={match.opponent.tag}
-          onDone={() => dispatch({ type: 'ADVANCE' })}
-          cta={series.playerScore >= need || series.enemyScore >= need ? 'Ver resultado de serie' : 'Siguiente mapa'}
-        />
       ) : null}
 
       {series.phase === 'crisis' && series.pendingCrisis ? (
@@ -622,7 +649,7 @@ function RosterStrip({
   fog?: boolean
 }) {
   return (
-    <div className="choice" style={{ cursor: 'default' }}>
+    <div className="choice roster-strip" style={{ cursor: 'default' }}>
       <div className="meta">
         {title}
         {fog ? ' · sin scout' : ''}
@@ -750,17 +777,24 @@ function LiveTape({
   cta: string
 }) {
   const [n, setN] = useState(1)
+  const boxRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (n >= events.length) return
     const t = window.setTimeout(() => setN((x) => x + 1), 700)
     return () => window.clearTimeout(t)
   }, [n, events.length])
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    box.scrollTop = box.scrollHeight
+  }, [n])
   const shown = events.slice(0, n)
   const done = n >= events.length
 
   return (
-    <div>
-      <div className="ticker">
+    <div className="live-tape">
+      <div className="kicker">Simulación</div>
+      <div className="ticker" ref={boxRef}>
         {shown.map((e, i) => (
           <div key={`${e.minute}-${i}`} className={`event ${e.tone}`}>
             <div className="m">{String(e.minute).padStart(2, '0')}:00</div>

@@ -369,6 +369,41 @@ button:focus-visible {
   margin: 12px 0 18px;
 }
 .draft-rift .rift-wrap { margin: 0; }
+.sim-desk {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.92fr) minmax(280px, 1.08fr);
+  gap: 16px;
+  align-items: start;
+  margin: 4px 0 16px;
+}
+.sim-desk .rift-wrap.match {
+  margin: 0;
+  position: sticky;
+  top: 12px;
+}
+.sim-desk .rift { max-width: 100%; }
+.sim-tape {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(72vh, 740px);
+  overflow: auto;
+  padding-right: 4px;
+}
+.sim-boot h2 { margin: 4px 0 8px; }
+.sim-boot .lead { margin: 0; }
+.sim-tape .ticker {
+  min-height: 0;
+  max-height: min(48vh, 420px);
+  overflow: auto;
+  margin: 0 0 8px;
+  gap: 6px;
+}
+.sim-tape .event { font-size: 13px; padding: 6px 8px; }
+.sim-tape .kda-board { margin: 8px 0; }
+.sim-tape .kda-score { font-size: 18px; }
+.sim-tape .lead { font-size: 14px; margin: 0 0 8px; }
 .rift {
   position: relative;
   width: 100%;
@@ -1816,6 +1851,11 @@ footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   .panel { padding: 16px 14px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .draft-rift { grid-template-columns: 1fr; }
+  .sim-desk { grid-template-columns: 1fr; }
+  .sim-desk .rift-wrap.match { position: static; }
+  .sim-desk .rift { max-width: 280px; }
+  .sim-tape { max-height: none; overflow: visible; }
+  .sim-tape .ticker { max-height: 240px; }
   .player-card { grid-template-columns: 56px 1fr; }
   .avatar { width: 56px; height: 70px; }
   .avatar.compact { width: 36px; height: 42px; }
