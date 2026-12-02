@@ -3,6 +3,7 @@ import { FINISH_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
 import { overall, variantYears } from './engine'
 import { usePlayerImage } from './usePlayerImage'
 import { useTeamLogo } from './useTeamLogo'
+import { BLUE_SPOT, CLASH_SPOT, RED_SPOT, SHOW_SPOT } from './riftGeo'
 import type { Finish, GameState, HistoricTeam, Player, Role } from './types'
 
 export const ROLE_COLOR: Record<Role, string> = {
@@ -14,33 +15,6 @@ export const ROLE_COLOR: Record<Role, string> = {
 }
 
 const ROLES: Role[] = ['TOP', 'JGL', 'MID', 'ADC', 'SUP']
-
-/** Blue-side laning spots on a bottom-left / top-right rift. */
-const BLUE_SPOT: Record<Role, { x: number; y: number }> = {
-  TOP: { x: 18, y: 22 },
-  JGL: { x: 31, y: 48 },
-  MID: { x: 40, y: 58 },
-  ADC: { x: 74, y: 82 },
-  SUP: { x: 58, y: 76 },
-}
-
-/** Red-side laning spots. */
-const RED_SPOT: Record<Role, { x: number; y: number }> = {
-  TOP: { x: 26, y: 12 },
-  JGL: { x: 70, y: 34 },
-  MID: { x: 58, y: 42 },
-  ADC: { x: 84, y: 70 },
-  SUP: { x: 76, y: 60 },
-}
-
-/** Where each lane meets during a map clash. */
-const CLASH_SPOT: Record<Role, { x: number; y: number }> = {
-  TOP: { x: 22, y: 16 },
-  JGL: { x: 50, y: 40 },
-  MID: { x: 49, y: 50 },
-  ADC: { x: 79, y: 76 },
-  SUP: { x: 67, y: 68 },
-}
 
 export const RIFT_CLASH_MS = 1180
 
@@ -73,15 +47,6 @@ export function useRiftClash() {
     setClash(true)
   }
   return { clash, play, busy: clash }
-}
-
-/** Single-team showcase: spread across the whole rift. */
-const SHOW_SPOT: Record<Role, { x: number; y: number }> = {
-  TOP: { x: 20, y: 24 },
-  JGL: { x: 32, y: 48 },
-  MID: { x: 48, y: 52 },
-  ADC: { x: 80, y: 80 },
-  SUP: { x: 62, y: 72 },
 }
 
 export { PHASES, PhaseRail } from './phaseRail'
@@ -236,6 +201,8 @@ function RiftPin({
   side,
   you,
   delay,
+  live,
+  follow,
 }: {
   role: Role
   player?: Player | null
@@ -248,6 +215,8 @@ function RiftPin({
   side?: 'blue' | 'red'
   you?: boolean
   delay?: number
+  live?: boolean
+  follow?: boolean
 }) {
   const color = ROLE_COLOR[role]
   const compact = size !== 'lg'
@@ -256,12 +225,12 @@ function RiftPin({
   const clash = CLASH_SPOT[role]
   return (
     <Tag
-      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''} ${side ? `side-${side}` : ''} ${you ? 'you' : ''}`}
+      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''} ${side ? `side-${side}` : ''} ${you ? 'you' : ''} ${live ? 'live' : ''} ${follow ? 'follow' : ''}`}
       style={
         {
           left: `${x}%`,
           top: `${y}%`,
-          zIndex: you ? 88 : Math.round(y),
+          zIndex: follow || you ? 88 : Math.round(y),
           '--x': `${x}%`,
           '--y': `${y}%`,
           '--cx': `${clash.x}%`,
@@ -311,6 +280,10 @@ export function RiftMap({
   clash,
   clashKey,
   youId,
+  positions,
+  followId,
+  live,
+  children,
 }: {
   blue?: Partial<Record<Role, Player | null | undefined>>
   red?: Partial<Record<Role, Player | null | undefined>>
@@ -321,12 +294,18 @@ export function RiftMap({
   clash?: boolean
   clashKey?: string | number
   youId?: string
+  positions?: Partial<Record<string, { x: number; y: number }>>
+  followId?: string
+  live?: boolean
+  children?: import('react').ReactNode
 }) {
   const vs = Boolean(red)
   const spots = vs ? BLUE_SPOT : SHOW_SPOT
+  const pinAt = (player: Player | null | undefined, fallback: { x: number; y: number }) =>
+    player && positions?.[player.id] ? positions[player.id]! : fallback
   return (
     <div
-      className={`rift rift-${size}${vs ? ' vs' : ''}${clash ? ' clash' : ''}`}
+      className={`rift rift-${size}${vs ? ' vs' : ''}${clash ? ' clash' : ''}${live ? ' live' : ''}`}
       role="img"
       aria-label={vs ? 'Mapa de la serie' : 'Mapa'}
       aria-busy={clash || undefined}
@@ -341,35 +320,49 @@ export function RiftMap({
             </div>
           ) : null}
         </div>
-        {ROLES.map((role, i) => (
-          <RiftPin
-            key={`b-${role}`}
-            role={role}
-            player={blue?.[role]}
-            x={spots[role].x}
-            y={spots[role].y}
-            size={size}
-            side={vs ? 'blue' : undefined}
-            you={Boolean(youId && blue?.[role]?.id === youId)}
-            delay={i * 0.05}
-            disabled={Boolean(lockedRoles?.[role])}
-            onPick={onPick && blue?.[role] ? () => onPick(blue[role]!) : undefined}
-          />
-        ))}
+        {children}
+        {ROLES.map((role, i) => {
+          const player = blue?.[role]
+          const at = pinAt(player, spots[role])
+          return (
+            <RiftPin
+              key={`b-${role}`}
+              role={role}
+              player={player}
+              x={at.x}
+              y={at.y}
+              size={size}
+              side={vs ? 'blue' : undefined}
+              you={Boolean(youId && player?.id === youId)}
+              delay={i * 0.05}
+              live={live}
+              follow={Boolean(followId && player?.id === followId)}
+              disabled={Boolean(lockedRoles?.[role])}
+              onPick={onPick && player ? () => onPick(player) : undefined}
+            />
+          )
+        })}
         {vs
-          ? ROLES.map((role, i) => (
-              <RiftPin
-                key={`r-${role}`}
-                role={role}
-                player={red?.[role]}
-                x={RED_SPOT[role].x}
-                y={RED_SPOT[role].y}
-                size={size}
-                side="red"
-                delay={0.08 + i * 0.05}
-                fog={fogRed}
-              />
-            ))
+          ? ROLES.map((role, i) => {
+              const player = red?.[role]
+              const at = pinAt(player, RED_SPOT[role])
+              return (
+                <RiftPin
+                  key={`r-${role}`}
+                  role={role}
+                  player={player}
+                  x={at.x}
+                  y={at.y}
+                  size={size}
+                  side="red"
+                  delay={0.08 + i * 0.05}
+                  fog={fogRed}
+                  live={live}
+                  follow={Boolean(followId && player?.id === followId)}
+                  onPick={onPick && player ? () => onPick(player) : undefined}
+                />
+              )
+            })
           : null}
       </div>
     </div>

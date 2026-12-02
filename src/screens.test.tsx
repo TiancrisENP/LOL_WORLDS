@@ -152,6 +152,19 @@ describe('SeriesScreen live desk', () => {
     expect(screen.getByText('Simulación')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Saltar simulación/i })).toBeInTheDocument()
     expect(container.querySelector('.sim-desk')?.querySelector('.roster-strip')).toBeFalsy()
+    expect(screen.getByRole('button', { name: 'Pausa' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1x' })).toBeInTheDocument()
+  })
+
+  it('does not advance the series from pause, speed or skip', () => {
+    const state = seriesAt('live')
+    const dispatch = vi.fn()
+    render(<SeriesScreen state={state} dispatch={dispatch} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pausa' }))
+    fireEvent.click(screen.getByRole('button', { name: '2x' }))
+    fireEvent.click(screen.getByRole('button', { name: /Saltar simulación/i }))
+    expect(dispatch).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /Ver resultado de serie|Siguiente mapa/i })).toBeInTheDocument()
   })
 
   it('keeps timeout calls beside the map', () => {

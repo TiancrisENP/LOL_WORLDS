@@ -22,6 +22,7 @@ import {
   toRecord,
 } from './engine'
 import type { Action, GameState } from './engine'
+import { MatchSpectator } from './matchSpectator'
 import { Avatar, CopyTextButton, Crest, FinishBadge, PlayerCard, RiftMap, RosterDock, TeamCard, roleMap, useRiftClash } from './ui'
 import type { CallId, DraftPlan, Player, PlayerGameStats } from './types'
 
@@ -388,18 +389,6 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
         <h2>Los equipos entran al rift</h2>
         <p className="lead">Blue y rojo cargan las calles. El mapa se decide en unos segundos.</p>
       </div>
-    ) : series.phase === 'live' && last ? (
-      <LiveTape
-        events={last.events}
-        result={last.scoreLine}
-        potg={last.potg}
-        killScore={last.killScore ?? '0-0'}
-        stats={last.stats ?? []}
-        leftName={state.teamTag}
-        rightName={match.opponent.tag}
-        onDone={() => dispatch({ type: 'ADVANCE' })}
-        cta={series.playerScore >= need || series.enemyScore >= need ? 'Ver resultado de serie' : 'Siguiente mapa'}
-      />
     ) : series.phase === 'call' && series.pendingCall ? (
       <>
         <div className="kicker">Timeout táctico · {series.pendingCall.minute}:00</div>
@@ -455,7 +444,30 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
         </div>
       </div>
 
-      {besideMap && tape ? (
+      {series.phase === 'live' && last ? (
+        <MatchSpectator
+          key={`${match.id}-${series.games.length}`}
+          result={last}
+          blue={roleMap(roster)}
+          red={roleMap(match.opponent.players)}
+          leftName={state.teamTag}
+          rightName={match.opponent.tag}
+          potg={last.potg}
+          onDone={() => dispatch({ type: 'ADVANCE' })}
+          cta={series.playerScore >= need || series.enemyScore >= need ? 'Ver resultado de serie' : 'Siguiente mapa'}
+          recap={
+            last.stats?.length ? (
+              <KdaBoard
+                stats={last.stats}
+                potg={last.potg}
+                leftName={state.teamTag}
+                rightName={match.opponent.tag}
+                caption="KDA del mapa"
+              />
+            ) : null
+          }
+        />
+      ) : besideMap && tape ? (
         <div className="sim-desk">
           {map}
           <div className="sim-tape">{tape}</div>
@@ -751,74 +763,6 @@ function KdaBoard({
         <KdaSide rows={left} potg={potg} />
         <KdaSide rows={right} potg={potg} flip />
       </div>
-    </div>
-  )
-}
-
-function LiveTape({
-  events,
-  result,
-  potg,
-  killScore,
-  stats,
-  leftName,
-  rightName,
-  onDone,
-  cta,
-}: {
-  events: { minute: number; text: string; tone: string }[]
-  result: string
-  potg: string
-  killScore: string
-  stats: PlayerGameStats[]
-  leftName: string
-  rightName: string
-  onDone: () => void
-  cta: string
-}) {
-  const [n, setN] = useState(1)
-  const boxRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (n >= events.length) return
-    const t = window.setTimeout(() => setN((x) => x + 1), 700)
-    return () => window.clearTimeout(t)
-  }, [n, events.length])
-  useEffect(() => {
-    const box = boxRef.current
-    if (!box) return
-    box.scrollTop = box.scrollHeight
-  }, [n])
-  const shown = events.slice(0, n)
-  const done = n >= events.length
-
-  return (
-    <div className="live-tape">
-      <div className="kicker">Simulación</div>
-      <div className="ticker" ref={boxRef}>
-        {shown.map((e, i) => (
-          <div key={`${e.minute}-${i}`} className={`event ${e.tone}`}>
-            <div className="m">{String(e.minute).padStart(2, '0')}:00</div>
-            <div>{e.text}</div>
-          </div>
-        ))}
-      </div>
-      {done ? (
-        <>
-          <p className="lead">
-            {result} {killScore} · POTG {potg}
-          </p>
-          {stats.length ? (
-            <KdaBoard stats={stats} potg={potg} leftName={leftName} rightName={rightName} caption="KDA del mapa" />
-          ) : null}
-          <button className="btn solid" onClick={onDone}>
-            {cta}
-          </button>
-        </>
-      ) : (
-        <button className="btn ghost" onClick={() => setN(events.length)}>
-          Saltar simulación
-        </button>
-      )}
     </div>
   )
 }
