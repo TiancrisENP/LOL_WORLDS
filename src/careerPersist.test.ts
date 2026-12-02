@@ -1,4 +1,15 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { getDocMock, setDocMock } = vi.hoisted(() => ({
+  getDocMock: vi.fn(),
+  setDocMock: vi.fn(),
+}))
+
+vi.mock('firebase/firestore/lite', () => ({
+  doc: (_db: unknown, ...segments: string[]) => ({ path: segments.join('/') }),
+  getDoc: getDocMock,
+  setDoc: setDocMock,
+}))
 import {
   adoptUnownedLocalCareer,
   bootCareerState,
@@ -15,6 +26,7 @@ import {
   syncPlayerSim,
   type KeyValueStore,
 } from './careerPersist'
+import type { Firestore } from 'firebase/firestore/lite'
 import { initialCareer, reduceCareer, type CareerState } from './careerSim'
 
 class MemoryStore implements KeyValueStore {
@@ -171,5 +183,65 @@ describe('career persist', () => {
     expect(synced?.stage).toBe('msi')
     expect(bootCareerState('uid-a', store).stage).toBe('msi')
     expect(bootCareerState('missing', store).stage).toBe('idle')
+  })
+
+  it('accepts a v1 envelope and fills missing minutesMod', () => {
+    const parsed = parseCareerEnvelope({
+      v: 1,
+      uid: 'uid-a',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      state: { ...inProgress('spring'), minutesMod: undefined, history: undefined },
+    })
+    expect(parsed?.v).toBe(1)
+    expect(parsed?.state.minutesMod).toBe(0)
+    expect(parsed?.state.history).toEqual([])
+  })
+})
+
+describe('syncPlayerSim with mocked Firestore', () => {
+  const db = {} as Firestore
+
+  beforeEach(() => {
+    getDocMock.mockReset()
+    setDocMock.mockReset()
+  })
+
+  it('keeps local progress when Firestore throws', async () => {
+    const store = new MemoryStore()
+    saveLocalCareer('uid-a', inProgress('msi'), store)
+    getDocMock.mockRejectedValue(new Error('unavailable'))
+    const synced = await syncPlayerSim(db, 'uid-a', store)
+    expect(synced?.stage).toBe('msi')
+    expect(loadLocalCareer('uid-a', store)?.stage).toBe('msi')
+  })
+
+  it('adopts a newer cloud save and writes it locally', async () => {
+    const store = new MemoryStore()
+    saveLocalCareer('uid-a', inProgress('spring'), store)
+    getDocMock.mockResolvedValue({
+      exists: () => true,
+      data: () => ({
+        playerSim: makeCareerEnvelope('uid-a', inProgress('worlds'), '2027-01-01T00:00:00.000Z'),
+      }),
+    })
+    const synced = await syncPlayerSim(db, 'uid-a', store)
+    expect(synced?.stage).toBe('worlds')
+    expect(loadLocalCareer('uid-a', store)?.stage).toBe('worlds')
+  })
+
+  it('pushes a newer local save to the cloud', async () => {
+    const store = new MemoryStore()
+    const local = makeCareerEnvelope('uid-a', inProgress('summer'), '2027-06-01T00:00:00.000Z')
+    store.setItem(careerStorageKey('uid-a'), JSON.stringify(local))
+    getDocMock.mockResolvedValue({
+      exists: () => true,
+      data: () => ({
+        playerSim: makeCareerEnvelope('uid-a', inProgress('spring'), '2026-01-01T00:00:00.000Z'),
+      }),
+    })
+    setDocMock.mockResolvedValue(undefined)
+    const synced = await syncPlayerSim(db, 'uid-a', store)
+    expect(synced?.stage).toBe('summer')
+    expect(setDocMock).toHaveBeenCalled()
   })
 })

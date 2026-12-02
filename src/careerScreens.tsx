@@ -34,7 +34,7 @@ import {
   type WorldsSeries,
 } from './careerSim'
 import { REGION_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
-import { Avatar, Crest, RolePickMap } from './ui'
+import { Avatar, CopyTextButton, Crest, RolePickMap } from './ui'
 import type { Region, Role, Style } from './types'
 
 const STYLES: Style[] = ['aggressive', 'control', 'carry', 'utility', 'tempo']
@@ -438,7 +438,10 @@ function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: Car
           : `Spring fue ${last?.spring.finish ?? '—'}${last?.msi ? ` · MSI ${last.msi}` : ''}${livePct != null ? ` · rend ${livePct}%` : ''}. ${worldsQualifyHint(state.region)}`}
       </p>
       <div className="row" style={{ marginTop: 14 }}>
-        <button className="btn solid" onClick={() => dispatch({ type: 'SIM_SPLIT' })}>
+        <button
+          className="btn solid"
+          onClick={() => dispatch({ type: 'SIM_SPLIT', stage: spring ? 'spring' : 'summer' })}
+        >
           Simular {spring ? 'Spring' : 'Summer'} {state.year}
         </button>
         {state.age >= 27 ? (
@@ -514,7 +517,18 @@ function IntlDesk({
       </div>
       <div className="grid-3">
         {PLANS.map((p) => (
-          <button key={p.id} className="choice" onClick={() => dispatch({ type: 'PLAY_MAP', plan: p.id })}>
+          <button
+            key={p.id}
+            className="choice"
+            onClick={() =>
+              dispatch({
+                type: 'PLAY_MAP',
+                plan: p.id,
+                seriesId: series.id,
+                map: series.playerScore + series.enemyScore,
+              })
+            }
+          >
             <h3>{p.title}</h3>
             <p className="note">{p.blurb}</p>
           </button>
@@ -782,9 +796,7 @@ function Retired({ state, dispatch }: { state: CareerState; dispatch: (a: Career
       <CareerTable state={state} />
 
       <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn" onClick={() => void navigator.clipboard.writeText(text)}>
-          Copiar resumen
-        </button>
+        <CopyTextButton text={text} label="Copiar resumen" />
         <button className="btn solid" onClick={() => dispatch({ type: 'BEGIN' })}>
           Nueva carrera
         </button>

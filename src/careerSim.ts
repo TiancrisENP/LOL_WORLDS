@@ -622,7 +622,7 @@ export function ovrTax(ovr: number) {
   return 0
 }
 
-function yearGrowth(state: CareerState, perf: number, rng: () => number) {
+export function yearGrowth(state: CareerState, perf: number, rng: () => number) {
   const ovr = state.you ? careerOvr(state.you) : 70
   let g = ageBand(state.age, rng) - ovrTax(ovr)
   if (perf >= 0.88) g += 1
@@ -1202,9 +1202,9 @@ export type CareerAction =
   | { type: 'STEAL'; stat: CareerStat }
   | { type: 'ACCEPT_CLUB'; id: string }
   | { type: 'SIM_YEAR' }
-  | { type: 'SIM_SPLIT' }
-  | { type: 'WORLDS_PLAN'; plan: CareerPlan }
-  | { type: 'PLAY_MAP'; plan: CareerPlan }
+  | { type: 'SIM_SPLIT'; stage?: 'spring' | 'summer' }
+  | { type: 'WORLDS_PLAN'; plan: CareerPlan; seriesId?: string; map?: number }
+  | { type: 'PLAY_MAP'; plan: CareerPlan; seriesId?: string; map?: number }
   | { type: 'DECIDE'; id: string }
   | { type: 'ACCEPT_TRANSFER'; id: string }
   | { type: 'STAY' }
@@ -1476,12 +1476,21 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
     case 'SIM_YEAR':
     case 'SIM_SPLIT': {
       if ((s.stage !== 'season' && s.stage !== 'spring' && s.stage !== 'summer') || !s.you) return s
+      if (action.type === 'SIM_SPLIT' && action.stage) {
+        const current = s.stage === 'season' ? 'spring' : s.stage
+        if (action.stage !== current) return s
+      }
       simulateSplit(s)
       return s
     }
     case 'WORLDS_PLAN':
     case 'PLAY_MAP': {
       if (s.stage !== 'worlds' && s.stage !== 'msi') return s
+      const { list, index } = currentBracket(s)
+      const series = list[index]
+      if (!series || series.result) return s
+      if (action.seriesId && action.seriesId !== series.id) return s
+      if (action.map != null && series.playerScore + series.enemyScore !== action.map) return s
       playIntlMap(s, action.plan)
       return s
     }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CAREER_CLUBS,
   buildCareerWorlds,
+  careerOvr,
   hydrateCareer,
   initialCareer,
   msiQualify,
@@ -11,6 +12,7 @@ import {
   shouldPauseDecision,
   swissRecord,
   worldsPath,
+  yearGrowth,
   type CareerState,
   type SeasonLog,
   type WorldsSeries,
@@ -100,6 +102,12 @@ describe('worlds and MSI qualification', () => {
     expect(worldsPath('LCK', summer('Fuera'), springChamp)).toBe('playin')
     expect(worldsPath('LCK', summer('Semis'), springOut)).toBe('main')
     expect(worldsPath('LCK', summer('Fuera'), springOut)).toBe('out')
+  })
+
+  it('mirrors LCK rules for LPL', () => {
+    expect(worldsPath('LPL', summer('Semis'), springOut)).toBe('main')
+    expect(worldsPath('LPL', summer('Fuera'), springChamp)).toBe('playin')
+    expect(worldsPath('LPL', summer('Fuera'), springOut)).toBe('out')
   })
 
   it('sends LEC playoffs and LCS finals/semis to Play-In', () => {
@@ -254,5 +262,121 @@ describe('career worlds swiss', () => {
       lost = reduceCareer(lost, { type: 'PLAY_MAP', plan: 'flex' })
     }
     expect(lost.stage).not.toBe('worlds')
+  })
+
+  it('ignores a stale SIM_SPLIT for a split already played', () => {
+    const state = playing('spring')
+    const once = reduceCareer(state, { type: 'SIM_SPLIT', stage: 'spring' })
+    const twice = reduceCareer(once, { type: 'SIM_SPLIT', stage: 'spring' })
+    expect(['msi', 'summer']).toContain(once.stage)
+    expect(twice.stage).toBe(once.stage)
+    expect(twice.year).toBe(once.year)
+    expect(twice.seed).toBe(once.seed)
+  })
+
+  it('ignores a PLAY_MAP for a series that already moved on', () => {
+    const state = playing('worlds')
+    state.lastSeason = logOf(state, 'T1', 2026)
+    state.worlds = buildCareerWorlds(state, false).map((s) =>
+      s.id.startsWith('swiss-') ? { ...s, power: 1 } : s,
+    )
+    const firstId = state.worlds[0]?.id
+    const once = reduceCareer(state, { type: 'PLAY_MAP', plan: 'flex', seriesId: firstId, map: 0 })
+    const twice = reduceCareer(once, { type: 'PLAY_MAP', plan: 'flex', seriesId: firstId, map: 0 })
+    expect(once.worlds[0]?.result).toBe('win')
+    expect(twice.worldsIndex).toBe(once.worldsIndex)
+    expect(twice.worlds[1]?.result ?? null).toBe(once.worlds[1]?.result ?? null)
+  })
+})
+
+describe('ovr growth and potential', () => {
+  it('weights MID mechanics and laning above macro', () => {
+    const base = you(80)
+    const lane = { ...base, laning: 90, mechanics: 90, macro: 70 }
+    const macro = { ...base, laning: 70, mechanics: 70, macro: 90 }
+    expect(careerOvr(lane)).toBeGreaterThan(careerOvr(macro))
+  })
+
+  it('applies age, tax, form and growthMod with a fixed rng', () => {
+    const rng = () => 0
+    const young = playing('spring')
+    young.age = 18
+    young.growthMod = 0
+    young.form = 0
+    expect(yearGrowth(young, 0.5, rng)).toBe(1)
+
+    const taxed = playing('spring')
+    taxed.age = 18
+    taxed.you = you(95)
+    taxed.growthMod = 0
+    taxed.form = 0
+    expect(ovrTax(careerOvr(taxed.you))).toBe(2)
+    expect(yearGrowth(taxed, 0.5, rng)).toBe(1 - ovrTax(careerOvr(taxed.you)))
+
+    const boost = playing('spring')
+    boost.age = 18
+    boost.growthMod = 2
+    boost.form = -3
+    expect(yearGrowth(boost, 0.9, rng)).toBe(3)
+    expect(boost.growthMod).toBe(0)
+  })
+
+  it('clamps stats at 99 and never lowers peak', () => {
+    const state = playing('decision')
+    state.you = you(99)
+    state.peak = careerOvr(state.you)
+    state.decisionOptions = [
+      {
+        id: 'boost',
+        title: 'Boost',
+        blurb: '',
+        outcomes: [{ label: 'up', chance: 1, ovr: 5 }],
+      },
+    ]
+    const next = reduceCareer(state, { type: 'DECIDE', id: 'boost' })
+    expect(next.you?.laning).toBeLessThanOrEqual(99)
+    expect(next.peak).toBeGreaterThanOrEqual(state.peak)
+    expect(careerOvr(next.you!)).toBeLessThanOrEqual(99)
+  })
+})
+
+describe('year transitions and hydration', () => {
+  it('resets minutesMod when the year actually advances', () => {
+    const state = playing('decision')
+    state.minutesMod = 4
+    state.spinCue = {
+      title: 'Off-season',
+      outcomes: [{ label: 'ok', chance: 1, ovr: 0 }],
+      index: 0,
+      before: 72,
+      after: 72,
+      recap: 'Nada',
+    }
+    const next = reduceCareer(state, { type: 'DISMISS_SPIN' })
+    expect(next.minutesMod).toBe(0)
+    expect(next.year).toBe(state.year + 1)
+    expect(next.stage).toBe('spring')
+  })
+
+  it('hydrates missing career fields without wiping progress', () => {
+    const raw = playing('summer')
+    const stripped = {
+      ...raw,
+      retireAge: undefined,
+      minutesMod: undefined,
+      growthMod: undefined,
+      potential: undefined,
+      spinCue: undefined,
+      history: undefined,
+    } as unknown as CareerState
+    hydrateCareer(stripped)
+    expect(stripped.retireAge).toBe(30)
+    expect(stripped.minutesMod).toBe(0)
+    expect(stripped.growthMod).toBe(0)
+    expect(stripped.potential).toBe(99)
+    expect(stripped.spinCue).toBeNull()
+    expect(stripped.history).toEqual([])
+    expect(stripped.stage).toBe('summer')
+    expect(stripped.you?.name).toBe('Probe')
   })
 })

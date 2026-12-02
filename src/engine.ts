@@ -157,6 +157,35 @@ export function synergyScore(players: Player[]): {
   return { total, notes }
 }
 
+export function playerPickable(state: GameState, player: Player): boolean {
+  if (state.roster[player.role]) return false
+  const key = identityOf(player)
+  return !rosterList(state).some((p) => identityOf(p) === key)
+}
+
+function teamHasPickable(state: GameState, team: HistoricTeam): boolean {
+  return team.players.some((p) => playerPickable(state, p))
+}
+
+/*
+ * Fórmula de poder (GM). El coach y el bootcamp no comparten ejes.
+ *
+ * playerPower =
+ *   overall
+ *   + form
+ *   + ajuste de parche (pool / estilo)
+ *   + bootcamp.mental * mentality/100
+ *   + bootcamp.macro  * macro/100
+ *
+ * teamPower =
+ *   avg(playerPower)
+ *   + (sinergia + bootcamp.synergy) * 0.4
+ *   + (draft + mentality + macro + early + adapt) / 8   // coach, una sola vez
+ *   + bootcamp.early * 0.25
+ *   - fatigue * 0.85
+ *
+ * PICK_COACH no copia stats a bonuses. regionEdge, clutch y pool siguen aparte.
+ */
 export function playerPower(p: Player, state: GameState): number {
   let n = overall(p)
   n += state.form[p.id] ?? 0
@@ -178,7 +207,7 @@ export function teamPower(players: Player[], state: GameState, coach: Coach | nu
   if (coach) {
     coachN = (coach.draft + coach.mentality + coach.macro + coach.early + coach.adapt) / 8
   }
-  const bonus = asPlayer ? (state.bonuses.early + state.bonuses.macro) * 0.25 - state.fatigue * 0.85 : 0
+  const bonus = asPlayer ? state.bonuses.early * 0.25 - state.fatigue * 0.85 : 0
   const total = raw + syn * 0.4 + coachN + bonus
   return { total, parts: { raw, syn, coach: coachN, bonus } }
 }
@@ -300,6 +329,7 @@ export function initialState(seed = Date.now()): GameState {
     identity: 'tempo',
     seed,
     rerolls: 3,
+    rerollsStart: 3,
     coachRerolls: 1,
     draftRound: 1,
     roster: {},
@@ -345,20 +375,14 @@ function rngOf(state: GameState) {
   return mulberry32(state.seed)
 }
 
-function remainingRoles(state: GameState): Role[] {
-  return ROLES.filter((r) => !state.roster[r])
-}
-
 function offerTeams(state: GameState): HistoricTeam[] {
   const rng = rngOf(state)
-  const roles = remainingRoles(state)
-  const available = TEAMS.filter(
-    (t) =>
-      !state.usedTeamIds.includes(t.id) &&
-      t.players.some((p) => roles.includes(p.role)),
-  )
-  const pool = available.length >= 3 ? available : TEAMS.filter((t) => t.players.some((p) => roles.includes(p.role)))
-  return pickN(pool, 3, rng)
+  const unused = TEAMS.filter((t) => !state.usedTeamIds.includes(t.id) && teamHasPickable(state, t))
+  const pool = unused.length
+    ? unused
+    : TEAMS.filter((t) => teamHasPickable(state, t))
+  if (!pool.length) return []
+  return pickN(pool, Math.min(3, pool.length), rng)
 }
 
 function offerCoaches(state: GameState): Coach[] {
@@ -416,11 +440,56 @@ function applyBootcamp(state: GameState, id: string) {
   }
 }
 
-function buildTournament(state: GameState) {
-  const rng = rngOf(state)
+function matchSlot(id: string, label: string, stage: Matchup['stage']): Matchup {
+  return { id, label, stage, opponent: null, series: null, outcome: null }
+}
+
+function identityLocks(state: GameState) {
   const used = new Set([...rosterList(state).map((p) => p.id), ...state.usedTeamIds])
   const locked = new Set(rosterList(state).map(identityOf))
-  const mult = difficultyMult(state.difficulty)
+  const seen = new Set<string>()
+  const absorb = (team: MayhemTeam | null | undefined) => {
+    if (!team || seen.has(team.id)) return
+    seen.add(team.id)
+    for (const p of team.players) {
+      used.add(p.id)
+      locked.add(identityOf(p))
+    }
+  }
+  for (const match of state.matchQueue) absorb(match.opponent)
+  absorb(state.currentMatch?.opponent)
+  return { used, locked }
+}
+
+function opponentFactor(match: Matchup, difficulty: Difficulty) {
+  const mult = difficultyMult(difficulty)
+  if (match.stage === 'playin') return 0.98 * mult
+  if (match.stage === 'swiss') {
+    const i = Math.max(0, Number(match.id.split('-')[1] ?? 1) - 1)
+    return [1.0, 1.03, 1.07, 1.11, 1.15][Math.min(i, 4)] * mult
+  }
+  if (match.stage === 'qf') return 1.14 * mult
+  if (match.stage === 'sf') return 1.2 * mult
+  return 1.26 * mult
+}
+
+function ensureOpponent(state: GameState, match: Matchup) {
+  if (match.opponent) return match
+  const rng = rngOf(state)
+  const { used, locked } = identityLocks(state)
+  const swissIndex = match.stage === 'swiss' ? Math.max(0, Number(match.id.split('-')[1] ?? 1) - 1) : 0
+  match.opponent = randomOpponent(
+    rng,
+    used,
+    locked,
+    opponentFactor(match, state.difficulty),
+    match.label,
+    stageThreat(match.stage, state.difficulty, swissIndex),
+  )
+  return match
+}
+
+function buildTournament(state: GameState) {
   const prestige = prestigeOf(state)
   state.prestige = prestige
   const seed = prestige >= 92 ? 1 : prestige >= 88 ? 2 : prestige >= 84 ? 3 : prestige >= 80 ? 4 : prestige >= 76 ? 6 : 8
@@ -428,56 +497,13 @@ function buildTournament(state: GameState) {
   state.needsPlayin = seed >= 8 && prestige < 78
 
   const queue: Matchup[] = []
-  if (state.needsPlayin) {
-    const opp = randomOpponent(rng, used, locked, 0.98 * mult, 'Play-In All-Stars', stageThreat('playin', state.difficulty))
-    queue.push({
-      id: 'playin',
-      label: 'Play-In · Eliminatoria',
-      stage: 'playin',
-      opponent: opp,
-      series: null,
-      outcome: null,
-    })
-  }
-
-  const swissNames = ['Swiss #1', 'Swiss #2', 'Swiss #3', 'Swiss #4', 'Swiss #5']
-  const swissFactors = [1.0, 1.03, 1.07, 1.11, 1.15].map((f) => f * mult)
-  swissNames.forEach((n, i) => {
-    queue.push({
-      id: `swiss-${i + 1}`,
-      label: n,
-      stage: 'swiss',
-      opponent: randomOpponent(rng, used, locked, swissFactors[i], n, stageThreat('swiss', state.difficulty, i)),
-      series: null,
-      outcome: null,
-    })
+  if (state.needsPlayin) queue.push(matchSlot('playin', 'Play-In · Eliminatoria', 'playin'))
+  ;['Swiss #1', 'Swiss #2', 'Swiss #3', 'Swiss #4', 'Swiss #5'].forEach((n, i) => {
+    queue.push(matchSlot(`swiss-${i + 1}`, n, 'swiss'))
   })
-
-  queue.push({
-    id: 'qf',
-    label: 'Cuartos de final',
-    stage: 'qf',
-    opponent: randomOpponent(rng, used, locked, 1.14 * mult, 'Cuartos', stageThreat('qf', state.difficulty)),
-    series: null,
-    outcome: null,
-  })
-  queue.push({
-    id: 'sf',
-    label: 'Semifinal',
-    stage: 'sf',
-    opponent: randomOpponent(rng, used, locked, 1.2 * mult, 'Semifinal', stageThreat('sf', state.difficulty)),
-    series: null,
-    outcome: null,
-  })
-  queue.push({
-    id: 'finals',
-    label: 'GRAN FINAL',
-    stage: 'finals',
-    opponent: randomOpponent(rng, used, locked, 1.26 * mult, 'Final', stageThreat('finals', state.difficulty)),
-    series: null,
-    outcome: null,
-  })
-
+  queue.push(matchSlot('qf', 'Cuartos de final', 'qf'))
+  queue.push(matchSlot('sf', 'Semifinal', 'sf'))
+  queue.push(matchSlot('finals', 'GRAN FINAL', 'finals'))
   state.matchQueue = queue
 }
 
@@ -497,9 +523,15 @@ function nextMatch(state: GameState): Matchup | null {
 }
 
 function startMatch(state: GameState, match: Matchup) {
+  const slot = state.matchQueue.find((m) => m.id === match.id) ?? match
+  if (slot.series && slot.opponent) {
+    state.currentMatch = slot
+    return
+  }
+  ensureOpponent(state, slot)
   const rng = rngOf(state)
   const list = rosterList(state)
-  const bo: 1 | 3 | 5 = match.stage === 'swiss' ? 1 : match.stage === 'playin' ? 3 : 5
+  const bo: 1 | 3 | 5 = slot.stage === 'swiss' ? 1 : slot.stage === 'playin' ? 3 : 5
   const shot = list.slice().sort((a, b) => b.macro - a.macro)[0]
   const funnel = list.slice().sort((a, b) => playerPower(b, state) - playerPower(a, state))[0]
   const series: SeriesState = {
@@ -527,7 +559,12 @@ function startMatch(state: GameState, match: Matchup) {
     callMade: null,
     autoPicked: false,
   }
-  state.currentMatch = { ...match, series }
+  slot.series = series
+  state.currentMatch = slot
+}
+
+function liveOpponent(state: GameState): MayhemTeam | null {
+  return state.currentMatch?.opponent ?? null
 }
 
 function signatureHits(players: Player[], champs: string[]) {
@@ -557,7 +594,8 @@ function planModifier(plan: DraftPlan, self: Player[], enemy: Player[], identity
 
 function seriesSwing(state: GameState, series: SeriesState) {
   const self = playerTeam(state)
-  const enemy = state.currentMatch!.opponent
+  const enemy = liveOpponent(state)
+  if (!enemy) return { a: 50, b: 50, self, enemy: opponentFromPlayers('empty', '-', '-', '#000', [], null, 0) }
   let a = teamPower(self.players, state, self.coach, true).total
   let b = teamPower(enemy.players, state, enemy.coach, false).total + enemy.threat
   a += planModifier(series.plan, self.players, enemy.players, state.identity, new Set(self.players.map((p) => p.year)).size)
@@ -599,8 +637,9 @@ function seriesSwing(state: GameState, series: SeriesState) {
 
 function generateCall(state: GameState, series: SeriesState, rng: () => number): CallMoment {
   const self = rosterList(state)
-  const enemy = state.currentMatch!.opponent
+  const enemy = liveOpponent(state)
   const { a, b } = seriesSwing(state, { ...series, callMade: null })
+  if (!enemy) return { minute: 20, text: '', scores: { force: 0, slow: 0, split: 0, baron: 0 }, hint: null }
   const ahead = a >= b
   const top = self.find((p) => p.role === 'TOP')!
   const jgl = self.find((p) => p.role === 'JGL')!
@@ -1256,7 +1295,7 @@ export function shareText(state: GameState): string {
     `Mayhem DLE · ${state.teamName} ${result}`,
     ...lines,
     `Coach: ${state.coach?.name ?? '-'}`,
-    `Rerolls: ${3 - state.rerolls} usados`,
+    `Rerolls: ${Math.max(0, state.rerollsStart - state.rerolls)} usados`,
     state.path.join(' · '),
     state.mvp ? `MVP: ${state.mvp}` : '',
   ]
@@ -1313,6 +1352,7 @@ export type Action =
   | { type: 'SPIN_TEAMS' }
   | { type: 'REROLL_TEAMS' }
   | { type: 'PICK_TEAM'; id: string }
+  | { type: 'BACK_DRAFT_TEAM' }
   | { type: 'PICK_PLAYER'; id: string }
   | { type: 'SPIN_COACHES' }
   | { type: 'REROLL_COACHES' }
@@ -1332,6 +1372,7 @@ export type Action =
   | { type: 'RESOLVE_CRISIS'; id: string }
   | { type: 'TIMEOUT' }
   | { type: 'ADVANCE' }
+  | { type: 'ACK_SERIES' }
   | { type: 'TO_HUB' }
 
 export function reduce(state: GameState, action: Action): GameState {
@@ -1346,6 +1387,7 @@ export function reduce(state: GameState, action: Action): GameState {
       next.identity = action.identity
       next.difficulty = action.difficulty
       next.rerolls = action.difficulty === 'veteran' ? 2 : 3
+      next.rerollsStart = next.rerolls
       next.coachRerolls = action.difficulty === 'veteran' ? 0 : 1
       next.timeoutsLeft = action.difficulty === 'veteran' ? 1 : 2
       next.offeredTeams = offerTeams(next)
@@ -1370,18 +1412,26 @@ export function reduce(state: GameState, action: Action): GameState {
       return s
     }
     case 'PICK_TEAM': {
+      if (s.stage !== 'draftTeam') return s
       const team = s.offeredTeams.find((t) => t.id === action.id)
-      if (!team) return s
+      if (!team || !teamHasPickable(s, team)) return s
       s.selectedDraftTeam = team
       s.stage = 'draftPlayer'
       return s
     }
+    case 'BACK_DRAFT_TEAM': {
+      if (s.stage !== 'draftPlayer' || !s.selectedDraftTeam) return s
+      s.selectedDraftTeam = null
+      s.stage = 'draftTeam'
+      if (!s.offeredTeams.some((t) => teamHasPickable(s, t))) s.offeredTeams = offerTeams(s)
+      return s
+    }
     case 'PICK_PLAYER': {
+      if (s.stage !== 'draftPlayer') return s
       const team = s.selectedDraftTeam
       if (!team) return s
       const player = team.players.find((p) => p.id === action.id)
-      if (!player || s.roster[player.role]) return s
-      if (rosterList(s).some((p) => identityOf(p) === identityOf(player))) return s
+      if (!player || !playerPickable(s, player)) return s
       s.roster[player.role] = player
       s.usedTeamIds.push(team.id)
       s.selectedDraftTeam = null
@@ -1406,17 +1456,18 @@ export function reduce(state: GameState, action: Action): GameState {
       return s
     }
     case 'PICK_COACH': {
+      if (s.stage !== 'coach') return s
       const c = s.offeredCoaches.find((x) => x.id === action.id)
       if (!c) return s
       s.coach = c
-      s.bonuses.mental += c.mentality * 0.35
-      s.bonuses.macro += c.macro * 0.35
-      s.bonuses.early += c.early * 0.35
       s.stage = 'bootcamp'
       s.bootcampOptions = offerBootcamp(s)
       return s
     }
     case 'BOOTCAMP': {
+      if (s.stage !== 'bootcamp') return s
+      if (!s.bootcampOptions.some((b) => b.id === action.id)) return s
+      if (s.bootcampLog.includes(action.id)) return s
       applyBootcamp(s, action.id)
       s.bootcampDay += 1
       if (s.bootcampDay > 3) {
@@ -1429,11 +1480,13 @@ export function reduce(state: GameState, action: Action): GameState {
       return s
     }
     case 'ACK_PATCH': {
+      if (s.stage !== 'patch') return s
       s.stage = 'draw'
       buildTournament(s)
       return s
     }
     case 'ACK_DRAW': {
+      if (s.stage !== 'draw') return s
       const match = nextMatch(s)
       if (!match) return s
       startMatch(s, match)
@@ -1497,7 +1550,7 @@ export function reduce(state: GameState, action: Action): GameState {
     }
     case 'MAKE_CALL': {
       const series = s.currentMatch?.series
-      if (!series || series.phase !== 'call' || !series.pendingCall) return s
+      if (!series || series.phase !== 'call' || !series.pendingCall || !s.currentMatch?.opponent) return s
       series.callMade = action.id
       const rng = rngOf(s)
       const result = simulateGame(s, series, rng)
@@ -1529,21 +1582,24 @@ export function reduce(state: GameState, action: Action): GameState {
     }
     case 'ADVANCE': {
       const series = s.currentMatch?.series
-      if (series?.phase === 'live') {
-        const rng = rngOf(s)
-        const crisis = maybeCrisis(s, series, rng)
-        if (crisis) {
-          series.pendingCrisis = crisis
-          series.phase = 'crisis'
-          series.liveEvents = []
-        } else {
-          const need = Math.ceil(series.bestOf / 2)
-          if (series.playerScore >= need || series.enemyScore >= need) series.phase = 'done'
-          else resetMap(series)
-        }
-      } else if (series?.phase === 'done') {
-        advanceFromSeries(s)
+      if (series?.phase !== 'live') return s
+      const rng = rngOf(s)
+      const crisis = maybeCrisis(s, series, rng)
+      if (crisis) {
+        series.pendingCrisis = crisis
+        series.phase = 'crisis'
+        series.liveEvents = []
+      } else {
+        const need = Math.ceil(series.bestOf / 2)
+        if (series.playerScore >= need || series.enemyScore >= need) series.phase = 'done'
+        else resetMap(series)
       }
+      return s
+    }
+    case 'ACK_SERIES': {
+      const series = s.currentMatch?.series
+      if (series?.phase !== 'done') return s
+      advanceFromSeries(s)
       return s
     }
     case 'TO_HUB': {
@@ -1617,14 +1673,15 @@ export function suggestedBans(opp: MayhemTeam): string[] {
 export function recommendedPlan(state: GameState): DraftPlan {
   const match = state.currentMatch
   const series = match?.series
-  if (!match || !series) return 'flex'
+  const enemy = match?.opponent
+  if (!match || !series || !enemy) return 'flex'
   const self = rosterList(state)
   const years = new Set(self.map((p) => p.year)).size
   const plans: DraftPlan[] = ['early', 'scaling', 'flex', 'target']
   return plans.slice().sort(
     (a, b) =>
-      planModifier(b, self, match.opponent.players, state.identity, years) -
-      planModifier(a, self, match.opponent.players, state.identity, years),
+      planModifier(b, self, enemy.players, state.identity, years) -
+      planModifier(a, self, enemy.players, state.identity, years),
   )[0]
 }
 

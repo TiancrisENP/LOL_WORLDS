@@ -10,7 +10,7 @@ import {
   kdaRatio,
   mergeGameStats,
   overall,
-  identityOf,
+  playerPickable,
   prestigeOf,
   recommendedPlan,
   roleOrderedStats,
@@ -25,7 +25,7 @@ import {
   toRecord,
 } from './engine'
 import type { Action, GameState } from './engine'
-import { Avatar, Crest, FinishBadge, PlayerCard, RiftMap, RosterDock, TeamCard, roleMap } from './ui'
+import { Avatar, CopyTextButton, Crest, FinishBadge, PlayerCard, RiftMap, RosterDock, TeamCard, roleMap } from './ui'
 import type { CallId, DraftPlan, Player, PlayerGameStats, Style } from './types'
 
 const COLORS = ['#c9a227', '#e2012d', '#0ea5e9', '#3dd68c', '#7c3aed', '#ff6600']
@@ -473,17 +473,23 @@ export function DraftPlayer({ state, dispatch }: { state: GameState; dispatch: (
           <PlayerCard
             key={p.id}
             player={p}
-            disabled={
-              Boolean(state.roster[p.role]) ||
-              rosterList(state).some((r) => identityOf(r) === identityOf(p))
-            }
+            disabled={!playerPickable(state, p)}
             onPick={() => dispatch({ type: 'PICK_PLAYER', id: p.id })}
           />
         ))}
       </div>
-      <p className="note" style={{ marginTop: 12 }}>
-        Roles ocupados, bloqueados. Al fichar una era (Faker 2017, Uzi 2018…) esa identidad no puede salir en el equipo contrario, ni en otra versión de otro año.
-      </p>
+      {team.players.every((p) => !playerPickable(state, p)) ? (
+        <p className="note" style={{ marginTop: 12 }}>
+          Este Worlds no tiene ficha legal: rol ocupado o identidad ya usada. Vuelve y elige otro equipo.
+        </p>
+      ) : (
+        <p className="note" style={{ marginTop: 12 }}>
+          Roles ocupados, bloqueados. Al fichar una era (Faker 2017, Uzi 2018…) esa identidad no puede salir en el equipo contrario, ni en otra versión de otro año.
+        </p>
+      )}
+      <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => dispatch({ type: 'BACK_DRAFT_TEAM' })}>
+        Volver a los equipos
+      </button>
     </div>
   )
 }
@@ -727,7 +733,7 @@ export function DrawScreen({ state, dispatch }: { state: GameState; dispatch: (a
 export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: (a: Action) => void }) {
   const match = state.currentMatch
   const series = match?.series
-  if (!match || !series) return <div className="panel">Sin serie activa.</div>
+  if (!match || !series || !match.opponent) return <div className="panel">Sin serie activa.</div>
 
   const bans = suggestedBans(match.opponent)
   const picks = suggestedPicks(state)
@@ -954,7 +960,7 @@ export function SeriesScreen({ state, dispatch }: { state: GameState; dispatch: 
               caption={`KDA de la serie · ${series.games.length} mapa${series.games.length === 1 ? '' : 's'}`}
             />
           ) : null}
-          <button className="btn solid" onClick={() => dispatch({ type: 'ADVANCE' })}>
+          <button className="btn solid" onClick={() => dispatch({ type: 'ACK_SERIES' })}>
             Continuar
           </button>
         </div>
@@ -1383,9 +1389,7 @@ export function Ending({ state, dispatch }: { state: GameState; dispatch: (a: Ac
       <p className="note">{state.path.join(' · ')}</p>
       <pre className="ending-recap">{text}</pre>
       <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
-        <button className="btn" onClick={() => navigator.clipboard.writeText(text)}>
-          Copiar recap
-        </button>
+        <CopyTextButton text={text} label="Copiar recap" />
         <button className="btn solid" onClick={() => dispatch({ type: 'TO_HUB' })}>
           Otra campaña
         </button>

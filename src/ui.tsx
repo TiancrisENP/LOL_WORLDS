@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { FINISH_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
 import { overall, variantYears } from './engine'
 import { usePlayerImage } from './usePlayerImage'
@@ -134,6 +135,21 @@ export function Crest({
         />
       ) : null}
     </div>
+  )
+}
+
+export function CopyTextButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <button
+      type="button"
+      className="btn"
+      onClick={() => {
+        void navigator.clipboard.writeText(text).then(() => setCopied(true))
+      }}
+    >
+      {copied ? 'Copiado' : label}
+    </button>
   )
 }
 

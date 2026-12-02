@@ -222,7 +222,7 @@ export interface Matchup {
   id: string
   label: string
   stage: 'playin' | 'swiss' | 'qf' | 'sf' | 'finals'
-  opponent: MayhemTeam
+  opponent: MayhemTeam | null
   series: SeriesState | null
   outcome: 'win' | 'loss' | null
 }
@@ -279,6 +279,7 @@ export interface GameState {
   identity: Style
   seed: number
   rerolls: number
+  rerollsStart: number
   coachRerolls: number
   draftRound: number
   roster: Partial<Record<Role, Player>>
