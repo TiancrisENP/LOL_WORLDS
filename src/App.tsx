@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from './auth'
+import { Emblem } from './brand'
 import {
   adoptUnownedLocalCareer,
   confirmStartNewCareer,
@@ -12,7 +13,6 @@ import {
 import { initialCareer, reduceCareer, type CareerAction } from './careerSim'
 import { getFirebase } from './firebase'
 import { Hub } from './hub'
-import { PhaseRail } from './phaseRail'
 import type { Difficulty, Style } from './types'
 
 type GmSetup = {
@@ -34,29 +34,11 @@ function ScreenFallback() {
   )
 }
 
-function compactMq() {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null
-  return window.matchMedia('(max-width: 800px)')
-}
-
-function useCompactBg() {
-  const [compact, setCompact] = useState(() => compactMq()?.matches ?? false)
-  useEffect(() => {
-    const mq = compactMq()
-    if (!mq) return
-    const onChange = () => setCompact(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return compact
-}
-
 function AppShell() {
   const { user, ready } = useAuth()
   const [career, careerDispatch] = useReducer(reduceCareer, undefined, initialCareer)
   const [gmSetup, setGmSetup] = useState<GmSetup | null>(null)
   const [slotReady, setSlotReady] = useState(false)
-  const compactBg = useCompactBg()
   const inCareer = career.stage !== 'idle'
   const inGm = Boolean(gmSetup) && !inCareer
   const stageRef = useRef(career.stage)
@@ -141,23 +123,17 @@ function AppShell() {
   return (
     <>
       <div className="app-bg" aria-hidden>
-        <img className="app-bg-layer app-bg-champ" src="/bg-champ.png" alt="" decoding="async" fetchPriority="high" />
-        {compactBg ? null : (
-          <img className="app-bg-layer app-bg-lift" src="/bg-lift.jpg" alt="" decoding="async" />
-        )}
-        {compactBg ? null : <img className="app-bg-layer app-bg-t1" src="/bg-t1.png" alt="" decoding="async" />}
-        <img className="app-bg-layer app-bg-cup" src="/bg-cup.jpg" alt="" decoding="async" />
         <div className="app-bg-veil" />
       </div>
       <div className="shell">
         <header className="brand">
           <div className="brand-mark">
-            <img className="brand-logo" src="/logo.jpg" alt="Mayhem DLE" width={52} height={52} decoding="async" />
+            <Emblem size={48} />
             <div>
               <div className="brand-title">
-                MAYHEM <span>DLE</span>
+                LOL <span>WORLDS</span>
               </div>
-              <div className="brand-sub">{inCareer ? 'Simulador de carrera' : 'Build the impossible roster'}</div>
+              <div className="brand-sub">{inCareer ? 'Simulador de carrera' : 'Mayhem DLE'}</div>
             </div>
           </div>
           {inCareer || inGm ? (
@@ -172,7 +148,6 @@ function AppShell() {
             </button>
           ) : null}
         </header>
-        {inCareer || inGm ? null : <PhaseRail stage="hub" />}
 
         {inCareer ? (
           <Suspense fallback={<ScreenFallback />}>

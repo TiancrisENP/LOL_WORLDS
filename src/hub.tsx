@@ -6,7 +6,16 @@ import { STYLE_LABEL } from './data'
 import type { Difficulty, Style } from './types'
 
 const COLORS = ['#c9a227', '#e2012d', '#0ea5e9', '#3dd68c', '#7c3aed', '#ff6600']
+const COLOR_LABEL: Record<string, string> = {
+  '#c9a227': 'Oro',
+  '#e2012d': 'Rojo',
+  '#0ea5e9': 'Azul',
+  '#3dd68c': 'Verde',
+  '#7c3aed': 'Violeta',
+  '#ff6600': 'Naranja',
+}
 const STYLES: Style[] = ['aggressive', 'control', 'carry', 'utility', 'tempo']
+const RITES = ['Draft', 'Coach', 'Bootcamp', 'Parche', 'Serie', 'Copa']
 
 export function Hub({
   onStart,
@@ -30,7 +39,6 @@ export function Hub({
     resetPassword,
     signOutUser,
   } = useAuth()
-  const [open, setOpen] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -204,81 +212,12 @@ export function Hub({
         </p>
       ) : null}
 
-      <div className="hub-hero">
-        <div className="kicker">Fan campaign · Worlds manager</div>
-        <h1>MAYHEM DLE</h1>
-        <p>
-          Arma un roster imposible, sobrevive el bootcamp y gana Worlds. Cada serie pide una decisión de campamento, un
-          draft y una llamada táctica: si te duermes, te echan.
-        </p>
-        {!open ? (
-          <div className="row hub-cta">
-            <button
-              className="btn solid"
-              onClick={() => {
-                setOpen(true)
-              }}
-            >
-              Nueva campaña
-            </button>
-            <button className="btn ghost" onClick={() => onCareer()}>
-              Simulador de carrera
-            </button>
-          </div>
-        ) : null}
-      </div>
-
-      <div className="career-grid">
-        <div className="career-card">
-          <div className="kicker">Racha</div>
-          <div className="career-num">{career.streak}</div>
-          <div className="meta">copas seguidas · récord {career.bestStreak}</div>
-        </div>
-        <div className="career-card">
-          <div className="kicker">Copas</div>
-          <div className="career-num">{career.trophies}</div>
-          <div className="meta">
-            {career.runs} campañas · mejor {career.bestFinish ? EXIT_LABEL[career.bestFinish] : '—'}
-          </div>
-        </div>
-        <div className="career-card wide">
-          <div className="kicker">¿Dónde te quedaste?</div>
-          <div className="exit-row">
-            {EXIT_ORDER.map((id) => (
-              <div key={id} className={`exit-pill ${career.exits[id] ? 'on' : ''}`}>
-                <b>{career.exits[id]}</b>
-                <span>{EXIT_LABEL[id]}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="phases-expl">
-        {[
-          ['01 Draft', 'Gira 3 equipos históricos, elige uno y ficha un jugador por rol.'],
-          ['02 Coach', 'El cuerpo técnico cambia mental, adapt y early game.'],
-          ['03 Bootcamp', 'Tres días de decisiones que dejan bonus permanentes.'],
-          ['04 Parche', 'El meta decide qué champion pools duelen de verdad.'],
-          ['05 Campamento', 'Antes de cada serie: scout, descanso, scrim, VOD o hype.'],
-          ['06 Serie', 'Lado, funnel, shotcaller, bans y una llamada táctica a minuto 20.'],
-          [
-            'Carrera',
-            'Tú eres el jugador: región, draft, Spring, MSI, Summer y Worlds. Decisiones con ruleta de OVR cada dos años; mercado cada cuatro.',
-          ],
-        ].map(([t, d]) => (
-          <div key={t}>
-            <b>{t}</b>
-            <span>{d}</span>
-          </div>
-        ))}
-      </div>
-
-      {open ? (
-        <div className="panel">
-          <div className="kicker">Identidad del club</div>
-          <h2>Cómo vas a ganar Worlds</h2>
-          <div className="form" style={{ marginTop: 16 }}>
+      <div className="hub-desk">
+        <section className="hub-portal" aria-labelledby="hub-campaign-title">
+          <div className="kicker">Campaña GM</div>
+          <h2 id="hub-campaign-title">Nueva campaña</h2>
+          <p className="lead">Arma el roster, sobrevive el bootcamp y lleva el club a Worlds.</p>
+          <div className="form">
             <div className="grid-2">
               <label>
                 Nombre
@@ -298,6 +237,8 @@ export function Hub({
                     type="button"
                     className={`swatch ${color === c ? 'on' : ''}`}
                     style={{ background: c }}
+                    aria-label={COLOR_LABEL[c] ?? c}
+                    aria-pressed={color === c}
                     onClick={() => setColor(c)}
                   />
                 ))}
@@ -320,28 +261,68 @@ export function Hub({
                 <option value="veteran">Veterano · rivales +12% y más élite, 2 rerolls, 1 timeout</option>
                 <option value="chaos">Caos · rivales +8%, throws y steals</option>
               </select>
-              <p className="note" style={{ marginTop: 8 }}>
-                {difficulty === 'veteran'
-                  ? 'Veterano no toca a tu roster: multiplica las stats del rival (hasta +12%, más en playoffs) y te saca sus versiones más fuertes. A cambio hay menos rerolls y un solo timeout.'
-                  : difficulty === 'chaos'
-                    ? 'Caos sube un poco a los rivales y ensancha la lotería de cada mapa: más throws, steals y comebacks.'
-                    : 'Clásico es el Worlds de exhibición: rivales creíbles, 3 rerolls y 2 timeouts para corregir.'}
-              </p>
             </label>
+            <p className="note">
+              {difficulty === 'veteran'
+                ? 'Veterano no toca a tu roster: multiplica las stats del rival (hasta +12%, más en playoffs) y te saca sus versiones más fuertes. A cambio hay menos rerolls y un solo timeout.'
+                : difficulty === 'chaos'
+                  ? 'Caos sube un poco a los rivales y ensancha la lotería de cada mapa: más throws, steals y comebacks.'
+                  : 'Clásico es el Worlds de exhibición: rivales creíbles, 3 rerolls y 2 timeouts para corregir.'}
+            </p>
             <button className="btn solid" onClick={() => onStart({ name, tag, color, identity, difficulty })}>
               Entrar al draft
             </button>
           </div>
-        </div>
-      ) : null}
+        </section>
 
-      <div className="panel" style={{ marginTop: 16 }}>
+        <section className="hub-portal" aria-labelledby="hub-career-title">
+          <div className="kicker">Carrera</div>
+          <h2 id="hub-career-title">Tu carta, tu región</h2>
+          <p className="lead">Tú eres el jugador: región, lane, Spring, MSI, Summer y Worlds.</p>
+          <div className="career-grid hub-career-stats">
+            <div className="career-card">
+              <div className="kicker">Racha</div>
+              <div className="career-num">{career.streak}</div>
+              <div className="meta">copas seguidas · récord {career.bestStreak}</div>
+            </div>
+            <div className="career-card">
+              <div className="kicker">Copas</div>
+              <div className="career-num">{career.trophies}</div>
+              <div className="meta">
+                {career.runs} campañas · mejor {career.bestFinish ? EXIT_LABEL[career.bestFinish] : '—'}
+              </div>
+            </div>
+            <div className="career-card wide">
+              <div className="kicker">¿Dónde te quedaste?</div>
+              <div className="exit-row">
+                {EXIT_ORDER.map((id) => (
+                  <div key={id} className={`exit-pill ${career.exits[id] ? 'on' : ''}`}>
+                    <b>{career.exits[id]}</b>
+                    <span>{EXIT_LABEL[id]}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <button className="btn ghost hub-career-cta" onClick={() => onCareer()}>
+            Simulador de carrera
+          </button>
+        </section>
+      </div>
+
+      <div className="rite-strip" aria-label="Rito de la campaña">
+        {RITES.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+      </div>
+
+      <div className="panel" style={{ marginTop: 8 }}>
         <div className="kicker">Salón de la fama</div>
         <h2>{user ? 'Tu carrera' : 'Campañas en este navegador'}</h2>
         {clubs.length > 0 ? (
           <>
             <p className="lead" style={{ marginBottom: 0 }}>
-              Nombres de club que ya has usado. Tócalos para volver a cargarlos.
+              Nombres de club que ya has usado. Tócalos para cargarlos en la campaña.
             </p>
             <div className="club-row">
               {clubs.map((club) => (
@@ -351,7 +332,6 @@ export function Hub({
                   onClick={() => {
                     setName(club.name)
                     setTag(club.tag)
-                    setOpen(true)
                   }}
                 >
                   <span className="club-tag">{club.tag}</span>

@@ -48,6 +48,8 @@ describe('Hub states', () => {
     const user = userEvent.setup()
     const onCareer = vi.fn()
     render(<Hub onStart={() => {}} onCareer={onCareer} />)
+    expect(screen.getByRole('button', { name: 'Entrar al draft' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nueva campaña' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Simulador de carrera' }))
     expect(onCareer).toHaveBeenCalledTimes(1)
   })

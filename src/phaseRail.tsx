@@ -14,16 +14,20 @@ export const PHASES: { id: Stage | Stage[]; label: string }[] = [
 
 export function PhaseRail({ stage }: { stage: Stage }) {
   return (
-    <div className="phase-rail">
-      {PHASES.map((p) => {
-        const ids = Array.isArray(p.id) ? p.id : [p.id]
-        const on = ids.includes(stage)
-        return (
-          <div key={p.label} className={`phase-pill ${on ? 'on' : ''}`}>
-            {p.label}
-          </div>
-        )
-      })}
-    </div>
+    <nav aria-label="Fases de la campaña">
+      <ol className="phase-rail">
+        {PHASES.map((p) => {
+          const ids = Array.isArray(p.id) ? p.id : [p.id]
+          const on = ids.includes(stage)
+          return (
+            <li key={p.label}>
+              <span className={`phase-pill ${on ? 'on' : ''}`} aria-current={on ? 'step' : undefined}>
+                {p.label}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
   )
 }
