@@ -940,7 +940,7 @@ export function Ending({ state, dispatch }: { state: GameState; dispatch: (a: Ac
         <div className="kicker">{champion ? 'Copa Invictus' : 'Campaña terminada'}</div>
         {champion ? (
           <div className="ending-cup" aria-hidden>
-            <img src="/cup-worlds.jpg" alt="" decoding="async" />
+            <img src="/cup-msi.png" alt="" decoding="async" />
           </div>
         ) : null}
         <h1 className="trophy">

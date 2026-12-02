@@ -92,6 +92,10 @@ export const REGION_LABEL: Record<Region, string> = {
   LEC: 'LEC',
   LCS: 'LCS',
   PCS: 'PCS',
+  VCS: 'VCS',
+  CBLOL: 'CBLOL',
+  LLA: 'LLA',
+  LJL: 'LJL',
   LMS: 'LMS',
   INT: 'INT',
 }

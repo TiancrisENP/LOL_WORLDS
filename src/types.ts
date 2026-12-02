@@ -1,5 +1,16 @@
 export type Role = 'TOP' | 'JGL' | 'MID' | 'ADC' | 'SUP'
-export type Region = 'LCK' | 'LPL' | 'LEC' | 'LCS' | 'PCS' | 'LMS' | 'INT'
+export type Region =
+  | 'LCK'
+  | 'LPL'
+  | 'LEC'
+  | 'LCS'
+  | 'PCS'
+  | 'VCS'
+  | 'CBLOL'
+  | 'LLA'
+  | 'LJL'
+  | 'LMS'
+  | 'INT'
 export type Finish =
   | 'champion'
   | 'finalist'

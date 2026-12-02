@@ -43,7 +43,8 @@ export const STAT_LABEL: Record<CareerStat, string> = {
   mentality: 'Mental',
 }
 
-export const CAREER_REGIONS: Region[] = ['LCK', 'LPL', 'LEC', 'LCS']
+export const CAREER_REGIONS: Region[] = ['LCK', 'LPL', 'LEC', 'LCS', 'PCS', 'VCS', 'CBLOL', 'LLA', 'LJL']
+const WILDCARD_REGIONS: ReadonlySet<Region> = new Set(['PCS', 'VCS', 'CBLOL', 'LLA', 'LJL'])
 
 export interface CareerClub {
   id: string
@@ -254,6 +255,36 @@ export const CAREER_CLUBS: CareerClub[] = [
   { id: 'nrg', name: 'NRG', short: 'NRG', region: 'LCS', power: 73, color: '#ffd100', tier: 'mid' },
   { id: 'dig', name: 'Dignitas', short: 'DIG', region: 'LCS', power: 66, color: '#ff6600', tier: 'academy' },
   { id: '100', name: '100 Thieves', short: '100', region: 'LCS', power: 67, color: '#ff4655', tier: 'academy' },
+  { id: 'psg', name: 'PSG Talon', short: 'PSG', region: 'PCS', power: 76, color: '#e30613', tier: 'elite' },
+  { id: 'cfo', name: 'CTBC Flying Oyster', short: 'CFO', region: 'PCS', power: 74, color: '#c4a35a', tier: 'elite' },
+  { id: 'dcg', name: 'Deep Cross Gaming', short: 'DCG', region: 'PCS', power: 68, color: '#1d4ed8', tier: 'mid' },
+  { id: 'fak', name: 'Frank Esports', short: 'FAK', region: 'PCS', power: 66, color: '#f97316', tier: 'mid' },
+  { id: 'jt', name: 'J Team', short: 'JT', region: 'PCS', power: 62, color: '#111827', tier: 'academy' },
+  { id: 'byg', name: 'Beyond Gaming', short: 'BYG', region: 'PCS', power: 60, color: '#7c3aed', tier: 'academy' },
+  { id: 'gam', name: 'GAM Esports', short: 'GAM', region: 'VCS', power: 76, color: '#e11d48', tier: 'elite' },
+  { id: 'vke', name: 'Vikings Esports', short: 'VKE', region: 'VCS', power: 72, color: '#0f766e', tier: 'elite' },
+  { id: 'ces', name: 'CERBERUS', short: 'CES', region: 'VCS', power: 68, color: '#b45309', tier: 'mid' },
+  { id: 'tw', name: 'Team Whales', short: 'TW', region: 'VCS', power: 66, color: '#0369a1', tier: 'mid' },
+  { id: 'fl', name: 'Team Flash', short: 'FL', region: 'VCS', power: 62, color: '#facc15', tier: 'academy' },
+  { id: 'mbe', name: 'MGN Blue Esports', short: 'MBE', region: 'VCS', power: 60, color: '#2563eb', tier: 'academy' },
+  { id: 'pain', name: 'paiN Gaming', short: 'PNG', region: 'CBLOL', power: 74, color: '#111111', tier: 'elite' },
+  { id: 'loud', name: 'LOUD', short: 'LOUD', region: 'CBLOL', power: 73, color: '#7cfc00', tier: 'elite' },
+  { id: 'furia', name: 'FURIA', short: 'FUR', region: 'CBLOL', power: 70, color: '#111111', tier: 'mid' },
+  { id: 'vks', name: 'Vivo Keyd Stars', short: 'VKS', region: 'CBLOL', power: 68, color: '#f97316', tier: 'mid' },
+  { id: 'red', name: 'RED Canids', short: 'RED', region: 'CBLOL', power: 64, color: '#dc2626', tier: 'academy' },
+  { id: 'intz', name: 'INTZ', short: 'ITZ', region: 'CBLOL', power: 61, color: '#1d4ed8', tier: 'academy' },
+  { id: 'estral', name: 'Estral Esports', short: 'EST', region: 'LLA', power: 70, color: '#e11d48', tier: 'elite' },
+  { id: 'isg', name: 'Isurus', short: 'ISG', region: 'LLA', power: 69, color: '#22c55e', tier: 'elite' },
+  { id: 'r7', name: 'Rainbow7', short: 'R7', region: 'LLA', power: 65, color: '#a855f7', tier: 'mid' },
+  { id: 'inf', name: 'Infinity', short: 'INF', region: 'LLA', power: 64, color: '#0ea5e9', tier: 'mid' },
+  { id: 'ak', name: 'All Knights', short: 'AK', region: 'LLA', power: 60, color: '#eab308', tier: 'academy' },
+  { id: 'skarma', name: 'Six Karma', short: '6K', region: 'LLA', power: 58, color: '#6366f1', tier: 'academy' },
+  { id: 'dfm', name: 'DetonatioN FM', short: 'DFM', region: 'LJL', power: 70, color: '#2563eb', tier: 'elite' },
+  { id: 'sengoku', name: 'Sengoku Gaming', short: 'SG', region: 'LJL', power: 68, color: '#b91c1c', tier: 'elite' },
+  { id: 'shg', name: 'SoftBank HAWKS', short: 'SHG', region: 'LJL', power: 65, color: '#fbbf24', tier: 'mid' },
+  { id: 'axiz', name: 'AXIZ', short: 'AXZ', region: 'LJL', power: 62, color: '#0f766e', tier: 'mid' },
+  { id: 'bc', name: 'Burning Core', short: 'BC', region: 'LJL', power: 58, color: '#ea580c', tier: 'academy' },
+  { id: 'cga', name: 'Crest Gaming Act', short: 'CGA', region: 'LJL', power: 57, color: '#64748b', tier: 'academy' },
 ]
 
 const ROLE_LINE: Record<Role, { k: number; d: number; a: number }> = {
@@ -278,7 +309,19 @@ const NICKS = [
   'Brine', 'Cinder', 'Dusk', 'Fable', 'Gleam', 'Haze', 'Ivory', 'Jolt', 'Knell', 'Lumen',
 ]
 
-const REGION_FLOOR: Record<Region, number> = { LCK: 76, LPL: 75, LEC: 72, LCS: 71, PCS: 67, LMS: 67, INT: 70 }
+const REGION_FLOOR: Record<Region, number> = {
+  LCK: 76,
+  LPL: 75,
+  LEC: 72,
+  LCS: 71,
+  PCS: 67,
+  VCS: 66,
+  CBLOL: 66,
+  LLA: 64,
+  LJL: 63,
+  LMS: 67,
+  INT: 70,
+}
 
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n))
@@ -473,12 +516,17 @@ export function worldsPath(region: Region, summer: SplitResult, spring: SplitRes
     if (summer.finish === 'Semis' || summer.finish === 'Playoffs') return 'playin'
     return 'out'
   }
+  if (WILDCARD_REGIONS.has(region)) {
+    if (summer.champion || summer.finish === 'Campeón') return 'playin'
+    return 'out'
+  }
   if (summer.finish === 'Campeón') return 'main'
   if (summer.finish === 'Finalista' || summer.finish === 'Semis') return 'playin'
   return 'out'
 }
 
-export function msiQualify(_region: Region, spring: SplitResult) {
+export function msiQualify(region: Region, spring: SplitResult) {
+  if (WILDCARD_REGIONS.has(region)) return spring.champion || spring.finish === 'Campeón'
   return spring.finish === 'Campeón' || spring.finish === 'Finalista' || spring.finish === 'Semis'
 }
 
@@ -492,6 +540,9 @@ export function worldsQualifyHint(region: Region) {
   }
   if (region === 'LEC') {
     return 'Worlds: campeón o finalista de Summer directo; playoffs o semis van a Play-In.'
+  }
+  if (WILDCARD_REGIONS.has(region)) {
+    return 'Worlds: el campeón de Summer entra a Play-In. El resto se queda en casa.'
   }
   return 'Worlds: campeón de Summer directo; finalista o semis van a Play-In.'
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CAREER_CLUBS,
+  CAREER_REGIONS,
   buildCareerWorlds,
   careerOvr,
   hydrateCareer,
@@ -121,9 +122,32 @@ describe('worlds and MSI qualification', () => {
     expect(worldsPath('LCS', summer('Playoffs'), springOut)).toBe('out')
   })
 
+  it('sends wildcard league champions to Play-In only', () => {
+    expect(worldsPath('VCS', summer('Campeón'), springOut)).toBe('playin')
+    expect(worldsPath('CBLOL', summer('Campeón'), springOut)).toBe('playin')
+    expect(worldsPath('PCS', summer('Finalista'), springOut)).toBe('out')
+    expect(worldsPath('LLA', summer('Semis'), springOut)).toBe('out')
+    expect(worldsPath('LJL', summer('Campeón'), springOut)).toBe('playin')
+  })
+
   it('qualifies MSI from spring semis or better', () => {
     expect(msiQualify('LCS', summer('Semis'))).toBe(true)
     expect(msiQualify('LCK', summer('Playoffs'))).toBe(false)
+    expect(msiQualify('VCS', summer('Campeón'))).toBe(true)
+    expect(msiQualify('PCS', summer('Semis'))).toBe(false)
+  })
+})
+
+describe('career leagues', () => {
+  it('has a full club ladder for every playable region', () => {
+    for (const region of CAREER_REGIONS) {
+      const clubs = CAREER_CLUBS.filter((c) => c.region === region)
+      expect(clubs.length).toBeGreaterThanOrEqual(6)
+      expect(clubs.some((c) => c.tier === 'elite')).toBe(true)
+      expect(clubs.some((c) => c.tier === 'mid')).toBe(true)
+      expect(clubs.some((c) => c.tier === 'academy')).toBe(true)
+    }
+    expect(CAREER_REGIONS).toEqual(['LCK', 'LPL', 'LEC', 'LCS', 'PCS', 'VCS', 'CBLOL', 'LLA', 'LJL'])
   })
 })
 
