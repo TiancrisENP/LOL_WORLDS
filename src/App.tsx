@@ -62,14 +62,10 @@ function AppShell() {
     void (async () => {
       const { db } = getFirebase()
       if (uid && isAnonymous) adoptUnownedLocalCareer(uid)
-      const synced = await syncPlayerSim(db, uid)
+      await syncPlayerSim(db, uid)
       if (cancelled) return
       loadedUid.current = uid
       setSlotReady(true)
-      if (synced && shouldPersistCareer(synced)) {
-        if (!sameSlot || stageRef.current === 'idle') careerDispatch({ type: 'RESUME', state: synced })
-        return
-      }
       if (!sameSlot) careerDispatch({ type: 'TO_HUB' })
     })()
     return () => {
@@ -119,6 +115,9 @@ function AppShell() {
   }, [ready, slotReady, openCareer])
 
   const closeGm = useCallback(() => setGmSetup(null), [])
+  const careerSave = shouldPersistCareer(
+    slotReady ? (loadLocalCareer(uid) ?? (isAnonymous ? loadLocalCareer(null) : null)) : null,
+  )
 
   return (
     <>
@@ -164,6 +163,7 @@ function AppShell() {
         {!inCareer && !inGm ? (
           <Hub
             onCareer={openCareer}
+            careerSave={careerSave}
             onStart={(v) => {
               setGmSetup(v)
             }}

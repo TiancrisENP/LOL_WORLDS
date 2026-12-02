@@ -20,9 +20,11 @@ const RITES = ['Draft', 'Coach', 'Bootcamp', 'Parche', 'Serie', 'Copa']
 export function Hub({
   onStart,
   onCareer,
+  careerSave = false,
 }: {
   onStart: (v: { name: string; tag: string; color: string; identity: Style; difficulty: Difficulty }) => void
   onCareer: () => void
+  careerSave?: boolean
 }) {
   const {
     configured,
@@ -212,7 +214,54 @@ export function Hub({
         </p>
       ) : null}
 
+      <div className="hub-cta-row">
+        <button className={careerSave ? 'btn solid' : 'btn ghost'} onClick={() => onCareer()}>
+          Simulador de carrera
+        </button>
+        <a className="btn ghost" href="#hub-campaign-title">
+          Nueva campaña
+        </a>
+      </div>
+
       <div className="hub-desk">
+        <section className="hub-portal hub-portal-career" aria-labelledby="hub-career-title">
+          <div className="kicker">Carrera</div>
+          <h2 id="hub-career-title">Simulador de carrera</h2>
+          <p className="lead">
+            {careerSave
+              ? 'Tienes una temporada guardada. Entra para continuar donde la dejaste.'
+              : 'Tú eres el jugador: región, lane, Spring, MSI, Summer y Worlds.'}
+          </p>
+          <div className="career-grid hub-career-stats">
+            <div className="career-card">
+              <div className="kicker">Racha</div>
+              <div className="career-num">{career.streak}</div>
+              <div className="meta">copas seguidas · récord {career.bestStreak}</div>
+            </div>
+            <div className="career-card">
+              <div className="kicker">Copas</div>
+              <div className="career-num">{career.trophies}</div>
+              <div className="meta">
+                {career.runs} campañas · mejor {career.bestFinish ? EXIT_LABEL[career.bestFinish] : '—'}
+              </div>
+            </div>
+            <div className="career-card wide">
+              <div className="kicker">¿Dónde te quedaste?</div>
+              <div className="exit-row">
+                {EXIT_ORDER.map((id) => (
+                  <div key={id} className={`exit-pill ${career.exits[id] ? 'on' : ''}`}>
+                    <b>{career.exits[id]}</b>
+                    <span>{EXIT_LABEL[id]}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <button className={careerSave ? 'btn solid hub-career-cta' : 'btn ghost hub-career-cta'} onClick={() => onCareer()}>
+            {careerSave ? 'Continuar temporada' : 'Entrar al circuito'}
+          </button>
+        </section>
+
         <section className="hub-portal" aria-labelledby="hub-campaign-title">
           <div className="kicker">Campaña GM</div>
           <h2 id="hub-campaign-title">Nueva campaña</h2>
@@ -273,40 +322,6 @@ export function Hub({
               Entrar al draft
             </button>
           </div>
-        </section>
-
-        <section className="hub-portal" aria-labelledby="hub-career-title">
-          <div className="kicker">Carrera</div>
-          <h2 id="hub-career-title">Tu carta, tu región</h2>
-          <p className="lead">Tú eres el jugador: región, lane, Spring, MSI, Summer y Worlds.</p>
-          <div className="career-grid hub-career-stats">
-            <div className="career-card">
-              <div className="kicker">Racha</div>
-              <div className="career-num">{career.streak}</div>
-              <div className="meta">copas seguidas · récord {career.bestStreak}</div>
-            </div>
-            <div className="career-card">
-              <div className="kicker">Copas</div>
-              <div className="career-num">{career.trophies}</div>
-              <div className="meta">
-                {career.runs} campañas · mejor {career.bestFinish ? EXIT_LABEL[career.bestFinish] : '—'}
-              </div>
-            </div>
-            <div className="career-card wide">
-              <div className="kicker">¿Dónde te quedaste?</div>
-              <div className="exit-row">
-                {EXIT_ORDER.map((id) => (
-                  <div key={id} className={`exit-pill ${career.exits[id] ? 'on' : ''}`}>
-                    <b>{career.exits[id]}</b>
-                    <span>{EXIT_LABEL[id]}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          <button className="btn ghost hub-career-cta" onClick={() => onCareer()}>
-            Simulador de carrera
-          </button>
         </section>
       </div>
 

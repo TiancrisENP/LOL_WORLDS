@@ -50,7 +50,17 @@ describe('Hub states', () => {
     render(<Hub onStart={() => {}} onCareer={onCareer} />)
     expect(screen.getByRole('button', { name: 'Entrar al draft' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Nueva campaña' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Simulador de carrera' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Simulador de carrera' }))
+    expect(onCareer).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers continue when a career save is waiting', async () => {
+    const user = userEvent.setup()
+    const onCareer = vi.fn()
+    render(<Hub onStart={() => {}} onCareer={onCareer} careerSave />)
+    expect(screen.getByText(/temporada guardada/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continuar temporada' }))
     expect(onCareer).toHaveBeenCalledTimes(1)
   })
 })

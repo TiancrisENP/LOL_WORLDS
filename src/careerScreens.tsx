@@ -33,6 +33,7 @@ import {
   type SpinCue,
   type WorldsSeries,
 } from './careerSim'
+import { cupImage, cupKindClass } from './cups'
 import { REGION_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
 import { Avatar, CopyTextButton, Crest, RolePickMap } from './ui'
 import type { Region, Role, Style } from './types'
@@ -87,18 +88,6 @@ function YouCard({ state }: { state: CareerState }) {
   )
 }
 
-function titleKind(name: string) {
-  if (name === 'Worlds') return 'worlds'
-  if (name === 'MSI') return 'msi'
-  return 'split'
-}
-
-const CUP_IMG = {
-  worlds: '/cup-worlds.jpg',
-  msi: '/cup-msi.jpg',
-  split: '/cup-split.jpg',
-} as const
-
 function cupHeadline(cue: CupCue) {
   if (cue.kind === 'worlds') return '¡Ganaste Worlds!'
   if (cue.kind === 'msi') return '¡Ganaste el MSI!'
@@ -123,7 +112,7 @@ function CupFanfare({ cue, onDone }: { cue: CupCue; onDone: () => void }) {
         <div className="kicker">
           {cue.year} · {cue.org}
         </div>
-        <img className="cup-fanfare-img" src={CUP_IMG[cue.kind]} alt="" decoding="async" />
+        <img className="cup-fanfare-img" src={cupImage(cue.name)} alt="" decoding="async" />
         <h2 id="cup-fanfare-title">{cupHeadline(cue)}</h2>
         <p className="lead">{cupBlurb(cue)}</p>
         <button className="btn solid" onClick={onDone}>
@@ -135,10 +124,9 @@ function CupFanfare({ cue, onDone }: { cue: CupCue; onDone: () => void }) {
 }
 
 function TitleMini({ name }: { name: string }) {
-  const kind = titleKind(name)
   return (
-    <span className={`ct-cup ${kind}`} title={name}>
-      <img src={CUP_IMG[kind]} alt={name} loading="lazy" decoding="async" />
+    <span className={`ct-cup ${cupKindClass(name)}`} title={name}>
+      <img src={cupImage(name)} alt={name} loading="lazy" decoding="async" />
     </span>
   )
 }
@@ -731,7 +719,11 @@ function Retired({ state, dispatch }: { state: CareerState; dispatch: (a: Career
     <div className={`panel ending career-end ${legend ? 'champion' : ''}`}>
       <div className="career-end-hero">
         <div className="kicker">Fin de carrera · {recap.fromYear}–{recap.toYear}</div>
-        {legend ? <div className="ending-cup" aria-hidden>🏆</div> : null}
+        {legend ? (
+          <div className="ending-cup" aria-hidden>
+            <img src={cupImage('Worlds')} alt="" decoding="async" />
+          </div>
+        ) : null}
         <h2>{state.verdict}</h2>
         <p className="lead">
           {you?.name} · {you ? ROLE_LABEL[you.role] : ''} · {REGION_LABEL[state.region]} · #{state.jersey}

@@ -28,9 +28,24 @@ describe('App career slot', () => {
     localStorage.clear()
   })
 
-  it('resumes a saved career instead of starting idle', async () => {
+  it('stays on the hub when a career save exists', async () => {
     saveLocalCareer('uid-a', playingCareer('spring'))
     render(<App />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Simulador de carrera' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Continuar temporada' })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('heading', { name: /Simula el split de primavera/i })).not.toBeInTheDocument()
+  })
+
+  it('resumes the save from the hub career button', async () => {
+    const user = userEvent.setup()
+    saveLocalCareer('uid-a', playingCareer('spring'))
+    render(<App />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Simulador de carrera' })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Simulador de carrera' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /Simula el split de primavera/i })).toBeInTheDocument()
     })
@@ -43,6 +58,10 @@ describe('App career slot', () => {
     saveLocalCareer('uid-a', retired)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<App />)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Simulador de carrera' })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Simulador de carrera' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Promesa del circuito' })).toBeInTheDocument()
     })

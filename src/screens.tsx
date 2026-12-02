@@ -938,7 +938,11 @@ export function Ending({ state, dispatch }: { state: GameState; dispatch: (a: Ac
       {champion ? <ConfettiBlast color={state.color} /> : null}
       <div className="ending-hero">
         <div className="kicker">{champion ? 'Copa Invictus' : 'Campaña terminada'}</div>
-        {champion ? <div className="ending-cup" aria-hidden>🏆</div> : null}
+        {champion ? (
+          <div className="ending-cup" aria-hidden>
+            <img src="/cup-worlds.jpg" alt="" decoding="async" />
+          </div>
+        ) : null}
         <h1 className="trophy">
           {champion ? 'CAMPEONES DEL MUNDO' : 'ELIMINADOS'}
         </h1>
