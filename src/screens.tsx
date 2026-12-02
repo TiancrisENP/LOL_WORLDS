@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { accountKind, useAuth } from './auth'
+import { accountKind, shouldOfferSignedOutActions, useAuth } from './auth'
 import { champIcon } from './champIcon'
 import { clubsFromRuns, EXIT_LABEL, EXIT_ORDER, exitOfRecord } from './career'
 import { ALL_CHAMPS, uniqueChamps } from './champs'
@@ -44,6 +44,7 @@ export function Hub({
     career,
     runs,
     error,
+    ready,
     signInGuest,
     signInGoogle,
     signInEmail,
@@ -64,6 +65,8 @@ export function Hub({
   const [clubReady, setClubReady] = useState(false)
   const kind = accountKind(user)
   const guest = kind === 'guest'
+  const sessionPending = configured && !ready && !user
+  const signedOut = configured && shouldOfferSignedOutActions(ready, user)
   const clubs = clubsFromRuns(runs)
   useEffect(() => {
     if (user && !user.isAnonymous) setMailOpen(false)
@@ -86,7 +89,17 @@ export function Hub({
     saveClub({ name, tag, color, identity, difficulty })
   }, [clubReady, name, tag, color, identity, difficulty])
   const label = guest ? 'Invitado' : user?.displayName || user?.email || 'Cuenta'
-  const kindLabel = kind === 'guest' ? 'Invitado' : kind === 'google' ? 'Google' : kind === 'email' ? 'Correo' : configured ? 'Sin sesión' : 'Local'
+  const kindLabel = sessionPending
+    ? 'Sesión'
+    : kind === 'guest'
+      ? 'Invitado'
+      : kind === 'google'
+        ? 'Google'
+        : kind === 'email'
+          ? 'Correo'
+          : configured
+            ? 'Sin sesión'
+            : 'Local'
 
   return (
     <div>
@@ -97,11 +110,19 @@ export function Hub({
             <div className="kicker" style={{ margin: 0 }}>
               {kindLabel}
             </div>
-            <b>{user ? label : configured ? 'Entra para llevar la racha a otro PC' : 'Stats en este navegador'}</b>
+            <b>
+              {sessionPending
+                ? 'Recuperando tu cuenta…'
+                : user
+                  ? label
+                  : configured
+                    ? 'Entra para llevar la racha a otro PC'
+                    : 'Stats en este navegador'}
+            </b>
           </div>
         </div>
         <div className="row">
-          {configured && !user ? (
+          {signedOut ? (
             <>
               <button className="btn ghost" onClick={() => void signInGuest()}>
                 Seguir como invitado
@@ -209,19 +230,12 @@ export function Hub({
             <button
               className="btn solid"
               onClick={() => {
-                if (configured && !user) void signInGuest()
                 setOpen(true)
               }}
             >
               Nueva campaña
             </button>
-            <button
-              className="btn ghost"
-              onClick={() => {
-                if (configured && !user) void signInGuest()
-                onCareer()
-              }}
-            >
+            <button className="btn ghost" onClick={() => onCareer()}>
               Simulador de carrera
             </button>
           </div>

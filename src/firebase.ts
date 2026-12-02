@@ -1,5 +1,12 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app'
-import { getAuth, type Auth } from 'firebase/auth'
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  type Auth,
+} from 'firebase/auth'
 import { getFirestore, type Firestore } from 'firebase/firestore'
 
 function env(name: keyof ImportMetaEnv) {
@@ -29,7 +36,14 @@ export function getFirebase(): { app: FirebaseApp | null; auth: Auth | null; db:
       messagingSenderId: env('VITE_FIREBASE_MESSAGING_SENDER_ID'),
       appId: env('VITE_FIREBASE_APP_ID'),
     })
-    auth = getAuth(app)
+    try {
+      auth = initializeAuth(app, {
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence],
+        popupRedirectResolver: browserPopupRedirectResolver,
+      })
+    } catch {
+      auth = getAuth(app)
+    }
     db = getFirestore(app)
   }
   return { app, auth, db }

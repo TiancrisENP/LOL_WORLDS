@@ -16,9 +16,11 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInAnonymously,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  type AuthError,
   type User,
 } from 'firebase/auth'
 import { careerFromRuns, syncCareer } from './career'
@@ -72,6 +74,23 @@ export function accountKind(user: User | null) {
   return 'account'
 }
 
+export function hasPermanentAccount(user: { isAnonymous: boolean } | null | undefined) {
+  return Boolean(user && !user.isAnonymous)
+}
+
+export function shouldOfferSignedOutActions(ready: boolean, user: unknown) {
+  return ready && user == null
+}
+
+export function isExistingAccountAuthError(e: unknown) {
+  const code = typeof e === 'object' && e && 'code' in e ? String((e as { code: string }).code) : ''
+  return (
+    code === 'auth/credential-already-in-use' ||
+    code === 'auth/email-already-in-use' ||
+    code === 'auth/account-exists-with-different-credential'
+  )
+}
+
 const Ctx = createContext<AuthCtx | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -114,6 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { auth } = getFirebase()
     if (!auth) return
     try {
+      await auth.authStateReady()
+      if (auth.currentUser) return
       await signInAnonymously(auth)
     } catch (e) {
       setError(authMessage(e))
@@ -126,11 +147,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!auth) return
     const provider = new GoogleAuthProvider()
     try {
+      await auth.authStateReady()
+      if (hasPermanentAccount(auth.currentUser)) return
       if (auth.currentUser?.isAnonymous) {
         try {
           await linkWithPopup(auth.currentUser, provider)
           return
         } catch (e) {
+          if (isExistingAccountAuthError(e)) {
+            const cred = GoogleAuthProvider.credentialFromError(e as AuthError)
+            if (cred) {
+              await signInWithCredential(auth, cred)
+              return
+            }
+            await signInWithPopup(auth, provider)
+            return
+          }
           setError(authMessage(e))
           return
         }
@@ -151,11 +183,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     try {
+      await auth.authStateReady()
       if (auth.currentUser?.isAnonymous) {
         try {
           await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(mail, password))
           return
         } catch (e) {
+          if (isExistingAccountAuthError(e)) {
+            await signInWithEmailAndPassword(auth, mail, password)
+            return
+          }
           setError(authMessage(e))
           return
         }
