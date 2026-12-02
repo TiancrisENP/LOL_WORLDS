@@ -3,7 +3,7 @@ import { FINISH_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
 import { overall, variantYears } from './engine'
 import { usePlayerImage } from './usePlayerImage'
 import { useTeamLogo } from './useTeamLogo'
-import type { Finish, GameState, HistoricTeam, Player, Role, Stage } from './types'
+import type { Finish, GameState, HistoricTeam, Player, Role } from './types'
 
 export const ROLE_COLOR: Record<Role, string> = {
   TOP: '#e07060',
@@ -42,17 +42,7 @@ const SHOW_SPOT: Record<Role, { x: number; y: number }> = {
   SUP: { x: 62, y: 72 },
 }
 
-export const PHASES: { id: Stage | Stage[]; label: string }[] = [
-  { id: 'hub', label: 'Inicio' },
-  { id: ['draftTeam', 'draftPlayer'], label: 'Draft' },
-  { id: 'coach', label: 'Coach' },
-  { id: 'bootcamp', label: 'Bootcamp' },
-  { id: 'patch', label: 'Parche' },
-  { id: 'draw', label: 'Sorteo' },
-  { id: ['playin', 'swiss'], label: 'Swiss' },
-  { id: 'knockout', label: 'Playoffs' },
-  { id: ['champion', 'eliminated'], label: 'Copa' },
-]
+export { PHASES, PhaseRail } from './phaseRail'
 
 export function hashHue(s: string) {
   let h = 0
@@ -95,6 +85,8 @@ export function Avatar({
           src={photo.src}
           alt={name}
           referrerPolicy="no-referrer"
+          loading="lazy"
+          decoding="async"
           onError={photo.onError}
         />
       ) : null}
@@ -131,6 +123,8 @@ export function Crest({
           src={logo.src}
           alt={name ?? short}
           referrerPolicy="no-referrer"
+          loading="lazy"
+          decoding="async"
           onError={logo.onError}
         />
       ) : null}
@@ -178,6 +172,7 @@ function RiftArt() {
       className="rift-art"
       src={RIFT_MINIMAP}
       alt=""
+      decoding="async"
       draggable={false}
       onError={(e) => {
         const img = e.currentTarget
@@ -338,22 +333,6 @@ export function RosterDock({ state }: { state: GameState }) {
   return (
     <div className="rift-wrap">
       <RiftMap blue={state.roster} size="md" />
-    </div>
-  )
-}
-
-export function PhaseRail({ stage }: { stage: Stage }) {
-  return (
-    <div className="phase-rail">
-      {PHASES.map((p) => {
-        const ids = Array.isArray(p.id) ? p.id : [p.id]
-        const on = ids.includes(stage)
-        return (
-          <div key={p.label} className={`phase-pill ${on ? 'on' : ''}`}>
-            {p.label}
-          </div>
-        )
-      })}
     </div>
   )
 }

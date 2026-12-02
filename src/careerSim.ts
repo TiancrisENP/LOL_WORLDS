@@ -1,5 +1,5 @@
 import { REGION_LABEL, ROLE_LABEL, TEAMS } from './data'
-import { identityOf, mulberry32, pickN } from './engine'
+import { identityOf, mulberry32, pickN } from './rng'
 import type { Player, Region, Role, Style } from './types'
 
 export type CareerStage =

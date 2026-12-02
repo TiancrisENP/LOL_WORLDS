@@ -146,14 +146,40 @@ const fileCache = new Map<string, string | null>()
 const shotsByName = new Map<string, Shot[]>()
 const teamCache = new Map<string, string | null>()
 const inflight = new Map<string, Promise<void>>()
-const listeners = new Set<() => void>()
+const portraitListeners = new Map<string, Set<() => void>>()
+const teamListeners = new Map<string, Set<() => void>>()
 let portraitQueue: PlayerRef[] = []
 let portraitFlush: Promise<void> | null = null
 let teamQueue: TeamRef[] = []
 let teamFlush: Promise<void> | null = null
 
-function notify() {
-  for (const fn of listeners) fn()
+function addListener(map: Map<string, Set<() => void>>, key: string, fn: () => void) {
+  let set = map.get(key)
+  if (!set) {
+    set = new Set()
+    map.set(key, set)
+  }
+  set.add(fn)
+  return () => {
+    set!.delete(fn)
+    if (set!.size === 0) map.delete(key)
+  }
+}
+
+function emit(map: Map<string, Set<() => void>>, key: string) {
+  const set = map.get(key)
+  if (!set) return
+  for (const fn of set) fn()
+}
+
+function notifyPlayer(name: string, year?: number) {
+  emit(portraitListeners, name)
+  if (year != null) emit(portraitListeners, yearKey(name, year))
+}
+
+function notifyTeam(name: string, year?: number) {
+  emit(teamListeners, teamKey(name, year))
+  if (year != null) emit(teamListeners, teamKey(name))
 }
 
 function wikiTitle(name: string) {
@@ -352,10 +378,11 @@ async function queryPageChunk(names: string[]) {
       const missing: string[] = []
       for (const name of pending) {
         const src = found.get(wikiTitle(name)) ?? found.get(name) ?? null
-        if (src) pageCache.set(name, src)
-        else missing.push(name)
+        if (src) {
+          pageCache.set(name, src)
+          notifyPlayer(name)
+        } else missing.push(name)
       }
-      notify()
       for (const name of missing) {
         const file = IMAGE_FILE[name]
         const src = file
@@ -363,12 +390,10 @@ async function queryPageChunk(names: string[]) {
           : (await portraitFromPage(wikiTitle(name), name)) ??
             (wikiTitle(name) !== name ? await portraitFromPage(name, name) : null)
         pageCache.set(name, src)
-        notify()
+        notifyPlayer(name)
       }
     } catch {
       // Leave uncached so a later prefetch can retry.
-    } finally {
-      notify()
     }
   })()
 
@@ -441,7 +466,9 @@ async function resolveYearPhotos(players: PlayerRef[]) {
   for (const pick of picks) {
     yearCache.set(pick.key, fileCache.get(pick.file) ?? null)
   }
-  notify()
+  for (const player of players) {
+    if (player.name) notifyPlayer(player.name, player.year)
+  }
 }
 
 export async function prefetchPlayerImages(names: string[]) {
@@ -478,15 +505,22 @@ export function getCachedPlayerImage(name: string, year?: number) {
   return pageCache.get(name) ?? null
 }
 
-export function subscribePlayerImages(fn: () => void) {
-  listeners.add(fn)
+export function subscribePlayerImage(name: string, year: number | undefined, fn: () => void) {
+  const unsubName = addListener(portraitListeners, name, fn)
+  const unsubYear = year != null ? addListener(portraitListeners, yearKey(name, year), fn) : () => {}
   return () => {
-    listeners.delete(fn)
+    unsubName()
+    unsubYear()
   }
 }
 
-export function subscribeTeamLogos(fn: () => void) {
-  return subscribePlayerImages(fn)
+export function subscribeTeamLogo(name: string, year: number | undefined, fn: () => void) {
+  const unsubDated = addListener(teamListeners, teamKey(name, year), fn)
+  const unsubBase = year != null ? addListener(teamListeners, teamKey(name), fn) : () => {}
+  return () => {
+    unsubDated()
+    unsubBase()
+  }
 }
 
 export function getCachedTeamLogo(name: string, year?: number) {
@@ -517,11 +551,11 @@ async function resolveTeamLogos(teams: TeamRef[]) {
           .find(Boolean) ?? null
       teamCache.set(teamKey(team.name, team.year), src)
       if (!teamCache.has(teamKey(team.name))) teamCache.set(teamKey(team.name), src)
+      notifyTeam(team.name, team.year)
     }
   } catch {
     // Leave uncached so a later prefetch can retry.
   }
-  notify()
 }
 
 export async function prefetchTeamLogos(teams: TeamRef[]) {

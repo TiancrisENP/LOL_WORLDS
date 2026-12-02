@@ -25,7 +25,7 @@ import {
 } from 'firebase/auth'
 import { careerFromRuns, syncCareer } from './career'
 import { isCloudBlocked, subscribeCloudBlocked } from './cloudError'
-import { loadHall } from './engine'
+import { loadHall } from './clubStorage'
 import { getFirebase, isFirebaseConfigured } from './firebase'
 import type { CareerStats, RunRecord } from './types'
 

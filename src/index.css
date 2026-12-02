@@ -322,7 +322,11 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   margin: 12px 0;
   background: rgba(0, 0, 0, 0.2);
 }
-.team-grid { display: grid; gap: 12px; }
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
 
 .player-card { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: start; }
 .avatar {
@@ -500,7 +504,9 @@ h1, h2, h3 { font-family: var(--serif); margin: 0; font-weight: 700; letter-spac
   background: rgba(0, 0, 0, 0.25);
   margin-bottom: 12px;
 }
-.auth-who { display: flex; align-items: center; gap: 10px; text-align: left; }
+.auth-who { display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; }
+.auth-actions { justify-content: flex-end; }
+.hub-cta { justify-content: center; }
 .auth-mail {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1596,8 +1602,24 @@ input, select {
 
 footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
 
+@media (max-width: 1100px) {
+  .team-grid { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 801px) and (max-width: 1099px) {
+  .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .career-grid { grid-template-columns: 1fr 1fr; }
+  .career-card.wide { grid-column: 1 / -1; }
+}
+
 @media (max-width: 800px) {
-  .grid-3 { grid-template-columns: 1fr; }
+  .shell { padding: 12px 12px 72px; }
+  .brand-title { font-size: 18px; }
+  .brand-logo { width: 44px; height: 44px; border-radius: 12px; }
+  .brand-sub { display: none; }
+  .btn { min-height: 44px; }
+  .panel { padding: 16px 14px; }
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
   .draft-rift { grid-template-columns: 1fr; }
   .player-card { grid-template-columns: 56px 1fr; }
   .avatar { width: 56px; height: 70px; }
@@ -1631,6 +1653,30 @@ footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   .career-intl, .palmares-grid { grid-template-columns: 1fr; }
   .meta-board { grid-template-columns: 1fr 1fr; }
   .auth-mail { grid-template-columns: 1fr; }
+  .auth-bar { align-items: stretch; }
+  .auth-actions { width: 100%; }
+  .auth-actions .btn { flex: 1 1 auto; }
+  .hub-hero { padding: 16px 4px 8px; }
+  .hub-hero h1 { font-size: clamp(32px, 12vw, 48px); }
+  .hub-cta { width: 100%; }
+  .hub-cta .btn { flex: 1 1 12rem; justify-content: center; text-align: center; }
+  .champ-grid {
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    max-height: 220px;
+  }
+  .ovr-wheel-wrap {
+    width: min(260px, 78vw);
+    height: min(260px, 78vw);
+  }
+  .phase-pill { font-size: 10px; padding: 6px 8px; }
+  .career-you { flex-wrap: wrap; }
+}
+
+@media (max-width: 480px) {
+  .career-num { font-size: 28px; }
+  .exit-pill { min-width: 48px; padding: 6px; }
+  .rift { max-width: 100%; }
+  .hub-cta .btn { flex-basis: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

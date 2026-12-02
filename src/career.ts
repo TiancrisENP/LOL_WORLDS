@@ -7,7 +7,7 @@ import {
   type Firestore,
 } from 'firebase/firestore/lite'
 import { noteCloudFailure } from './cloudError'
-import { loadHall, saveHall } from './engine'
+import { loadHall, saveHall } from './clubStorage'
 import type { CareerExit, CareerStats, RunRecord } from './types'
 
 export const EXIT_ORDER: CareerExit[] = ['playin', 'swiss', 'quarters', 'semis', 'finalist', 'champion']

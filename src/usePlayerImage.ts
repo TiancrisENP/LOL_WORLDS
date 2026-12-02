@@ -1,22 +1,15 @@
-import { useEffect, useState } from 'react'
-import {
-  getCachedPlayerImage,
-  prefetchPlayerPortraits,
-  subscribePlayerImages,
-} from './wiki'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { getCachedPlayerImage, prefetchPlayerPortraits, subscribePlayerImage } from './wiki'
 
 export function usePlayerImage(name: string, year?: number, teamShort?: string) {
-  const [src, setSrc] = useState<string | null>(() => getCachedPlayerImage(name, year))
+  const subscribe = useCallback((onStoreChange: () => void) => subscribePlayerImage(name, year, onStoreChange), [name, year])
+  const getSnapshot = useCallback(() => getCachedPlayerImage(name, year), [name, year])
+  const src = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const [broken, setBroken] = useState(false)
 
   useEffect(() => {
     setBroken(false)
-    setSrc(getCachedPlayerImage(name, year))
-    const unsub = subscribePlayerImages(() => {
-      setSrc(getCachedPlayerImage(name, year))
-    })
     void prefetchPlayerPortraits([{ name, year, teamShort }])
-    return unsub
   }, [name, year, teamShort])
 
   return {

@@ -1,4 +1,6 @@
+import { saveClub } from './clubStorage'
 import { BOOTCAMP, COACHES, PATCHES, ROLES, TEAMS } from './data'
+import { identityOf, mulberry32, pickN } from './rng'
 import type {
   BootcampPick,
   CallId,
@@ -28,6 +30,16 @@ import type {
 } from './types'
 
 export type { GameState } from './types'
+export { identityOf, mulberry32, pickN } from './rng'
+export {
+  CLUB_KEY,
+  HALL_KEY,
+  loadClub,
+  loadHall,
+  saveClub,
+  saveHall,
+  type ClubIdentity,
+} from './clubStorage'
 
 const FINISH_SCORE: Record<Finish, number> = {
   champion: 12,
@@ -36,31 +48,6 @@ const FINISH_SCORE: Record<Finish, number> = {
   quarters: 3,
   groups: 1,
   playin: 0,
-}
-
-export function mulberry32(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a |= 0
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-export function pickN<T>(arr: T[], n: number, rng: () => number): T[] {
-  const copy = [...arr]
-  const out: T[] = []
-  while (out.length < n && copy.length) {
-    const i = Math.floor(rng() * copy.length)
-    out.push(copy.splice(i, 1)[0])
-  }
-  return out
-}
-
-export function identityOf(player: Pick<Player, 'name'>): string {
-  return player.name.toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
 export function variantYears(player: Pick<Player, 'name'>): number[] {
@@ -1609,56 +1596,6 @@ export function reduce(state: GameState, action: Action): GameState {
     default:
       return s
   }
-}
-
-export const HALL_KEY = 'mayhem-dle-hall'
-export const CLUB_KEY = 'mayhem-dle-club'
-
-export type ClubIdentity = {
-  name: string
-  tag: string
-  color: string
-  identity: Style
-  difficulty: Difficulty
-}
-
-export function loadClub(): ClubIdentity | null {
-  try {
-    const raw = localStorage.getItem(CLUB_KEY)
-    if (!raw) return null
-    const club = JSON.parse(raw) as ClubIdentity
-    if (!club?.name || !club?.tag) return null
-    return club
-  } catch {
-    return null
-  }
-}
-
-export function saveClub(club: ClubIdentity) {
-  localStorage.setItem(
-    CLUB_KEY,
-    JSON.stringify({
-      name: club.name.trim() || 'Mayhem',
-      tag: (club.tag.trim() || 'MYM').slice(0, 4).toUpperCase(),
-      color: club.color,
-      identity: club.identity,
-      difficulty: club.difficulty,
-    }),
-  )
-}
-
-export function loadHall(): RunRecord[] {
-  try {
-    const raw = localStorage.getItem(HALL_KEY)
-    return raw ? (JSON.parse(raw) as RunRecord[]) : []
-  } catch {
-    return []
-  }
-}
-
-export function saveHall(run: RunRecord) {
-  const hall = [run, ...loadHall().filter((h) => h.id !== run.id)].slice(0, 24)
-  localStorage.setItem(HALL_KEY, JSON.stringify(hall))
 }
 
 export function suggestedBans(opp: MayhemTeam): string[] {

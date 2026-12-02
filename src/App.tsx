@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { AuthProvider, useAuth } from './auth'
 import {
   adoptUnownedLocalCareer,
@@ -9,41 +9,61 @@ import {
   shouldPersistCareer,
   syncPlayerSim,
 } from './careerPersist'
-import { CareerMode } from './careerScreens'
 import { initialCareer, reduceCareer, type CareerAction } from './careerSim'
-import { ALL_PLAYER_NAMES, ALL_TEAM_REFS } from './data'
-import { initialState, reduce } from './engine'
 import { getFirebase } from './firebase'
-import {
-  Bootcamp,
-  CoachScreen,
-  DraftPlayer,
-  DraftTeam,
-  DrawScreen,
-  Ending,
-  Hub,
-  PatchScreen,
-  SeriesScreen,
-} from './screens'
-import { PhaseRail } from './ui'
-import { prefetchPlayerImages, prefetchTeamLogos } from './wiki'
+import { Hub } from './hub'
+import { PhaseRail } from './phaseRail'
+import type { Difficulty, Style } from './types'
+
+type GmSetup = {
+  name: string
+  tag: string
+  color: string
+  identity: Style
+  difficulty: Difficulty
+}
+
+const CareerMode = lazy(() => import('./careerScreens').then((m) => ({ default: m.CareerMode })))
+const GmMode = lazy(() => import('./gmMode').then((m) => ({ default: m.GmMode })))
+
+function ScreenFallback() {
+  return (
+    <p className="note" role="status">
+      Cargando…
+    </p>
+  )
+}
+
+function compactMq() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null
+  return window.matchMedia('(max-width: 800px)')
+}
+
+function useCompactBg() {
+  const [compact, setCompact] = useState(() => compactMq()?.matches ?? false)
+  useEffect(() => {
+    const mq = compactMq()
+    if (!mq) return
+    const onChange = () => setCompact(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return compact
+}
 
 function AppShell() {
   const { user, ready } = useAuth()
-  const [state, dispatch] = useReducer(reduce, undefined, initialState)
   const [career, careerDispatch] = useReducer(reduceCareer, undefined, initialCareer)
+  const [gmSetup, setGmSetup] = useState<GmSetup | null>(null)
   const [slotReady, setSlotReady] = useState(false)
+  const compactBg = useCompactBg()
   const inCareer = career.stage !== 'idle'
+  const inGm = Boolean(gmSetup) && !inCareer
   const stageRef = useRef(career.stage)
   const loadedUid = useRef<string | null | undefined>(undefined)
   const pendingOpen = useRef(false)
   const uid = user?.uid ?? null
   const isAnonymous = Boolean(user?.isAnonymous)
-
-  useEffect(() => {
-    void prefetchTeamLogos(ALL_TEAM_REFS)
-    void prefetchPlayerImages(ALL_PLAYER_NAMES)
-  }, [])
 
   useEffect(() => {
     stageRef.current = career.stage
@@ -103,6 +123,7 @@ function AppShell() {
       return
     }
     pendingOpen.current = false
+    setGmSetup(null)
     const saved = loadLocalCareer(uid) ?? (isAnonymous ? loadLocalCareer(null) : null)
     if (saved && shouldPersistCareer(saved)) {
       careerDispatch({ type: 'RESUME', state: saved })
@@ -115,19 +136,23 @@ function AppShell() {
     if (ready && slotReady && pendingOpen.current) openCareer()
   }, [ready, slotReady, openCareer])
 
+  const closeGm = useCallback(() => setGmSetup(null), [])
+
   return (
     <>
       <div className="app-bg" aria-hidden>
-        <img className="app-bg-layer app-bg-champ" src="/bg-champ.png" alt="" />
-        <img className="app-bg-layer app-bg-lift" src="/bg-lift.jpg" alt="" />
-        <img className="app-bg-layer app-bg-t1" src="/bg-t1.png" alt="" />
-        <img className="app-bg-layer app-bg-cup" src="/bg-cup.jpg" alt="" />
+        <img className="app-bg-layer app-bg-champ" src="/bg-champ.png" alt="" decoding="async" fetchPriority="high" />
+        {compactBg ? null : (
+          <img className="app-bg-layer app-bg-lift" src="/bg-lift.jpg" alt="" decoding="async" />
+        )}
+        {compactBg ? null : <img className="app-bg-layer app-bg-t1" src="/bg-t1.png" alt="" decoding="async" />}
+        <img className="app-bg-layer app-bg-cup" src="/bg-cup.jpg" alt="" decoding="async" />
         <div className="app-bg-veil" />
       </div>
       <div className="shell">
         <header className="brand">
           <div className="brand-mark">
-            <img className="brand-logo" src="/logo.jpg" alt="Mayhem DLE" />
+            <img className="brand-logo" src="/logo.jpg" alt="Mayhem DLE" width={52} height={52} decoding="async" />
             <div>
               <div className="brand-title">
                 MAYHEM <span>DLE</span>
@@ -135,51 +160,44 @@ function AppShell() {
               <div className="brand-sub">{inCareer ? 'Simulador de carrera' : 'Build the impossible roster'}</div>
             </div>
           </div>
-          {state.stage !== 'hub' || inCareer ? (
+          {inCareer || inGm ? (
             <button
               className="btn ghost"
               onClick={() => {
                 if (inCareer) runCareer({ type: 'TO_HUB' })
-                else dispatch({ type: 'TO_HUB' })
+                else closeGm()
               }}
             >
               Abandonar
             </button>
           ) : null}
         </header>
-        {inCareer ? null : <PhaseRail stage={state.stage} />}
+        {inCareer || inGm ? null : <PhaseRail stage="hub" />}
 
-        {inCareer ? <CareerMode state={career} dispatch={runCareer} /> : null}
+        {inCareer ? (
+          <Suspense fallback={<ScreenFallback />}>
+            <CareerMode state={career} dispatch={runCareer} />
+          </Suspense>
+        ) : null}
 
-        {!inCareer && state.stage === 'hub' ? (
+        {inGm && gmSetup ? (
+          <Suspense fallback={<ScreenFallback />}>
+            <GmMode setup={gmSetup} onHub={closeGm} />
+          </Suspense>
+        ) : null}
+
+        {!inCareer && !inGm ? (
           <Hub
             onCareer={openCareer}
-            onStart={(v) =>
-              dispatch({
-                type: 'NEW_RUN',
-                name: v.name,
-                tag: v.tag,
-                color: v.color,
-                identity: v.identity,
-                difficulty: v.difficulty,
-              })
-            }
+            onStart={(v) => {
+              setGmSetup(v)
+            }}
           />
         ) : null}
-        {state.stage === 'draftTeam' ? <DraftTeam state={state} dispatch={dispatch} /> : null}
-        {state.stage === 'draftPlayer' ? <DraftPlayer state={state} dispatch={dispatch} /> : null}
-        {state.stage === 'coach' ? <CoachScreen state={state} dispatch={dispatch} /> : null}
-        {state.stage === 'bootcamp' ? <Bootcamp state={state} dispatch={dispatch} /> : null}
-        {state.stage === 'patch' ? <PatchScreen state={state} dispatch={dispatch} /> : null}
-        {state.stage === 'draw' ? <DrawScreen state={state} dispatch={dispatch} /> : null}
-        {state.stage === 'playin' || state.stage === 'swiss' || state.stage === 'knockout' ? (
-          <SeriesScreen state={state} dispatch={dispatch} />
-        ) : null}
-        {state.stage === 'champion' || state.stage === 'eliminated' ? (
-          <Ending state={state} dispatch={dispatch} />
-        ) : null}
 
-        <footer className="hint">Proyecto fan, independiente de Riot Games y de LoLdle. Worlds es de ellos; el mayhem es tuyo.</footer>
+        <footer className="hint">
+          Proyecto fan, independiente de Riot Games y de LoLdle. Worlds es de ellos; el mayhem es tuyo.
+        </footer>
       </div>
     </>
   )

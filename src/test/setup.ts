@@ -7,6 +7,6 @@ vi.mock('../wiki', () => ({
   prefetchTeamLogos: vi.fn(async () => {}),
   getCachedPlayerImage: () => null,
   getCachedTeamLogo: () => null,
-  subscribePlayerImages: () => () => {},
-  subscribeTeamLogos: () => () => {},
+  subscribePlayerImage: () => () => {},
+  subscribeTeamLogo: () => () => {},
 }))

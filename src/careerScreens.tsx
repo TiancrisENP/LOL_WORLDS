@@ -123,7 +123,7 @@ function CupFanfare({ cue, onDone }: { cue: CupCue; onDone: () => void }) {
         <div className="kicker">
           {cue.year} · {cue.org}
         </div>
-        <img className="cup-fanfare-img" src={CUP_IMG[cue.kind]} alt="" />
+        <img className="cup-fanfare-img" src={CUP_IMG[cue.kind]} alt="" decoding="async" />
         <h2 id="cup-fanfare-title">{cupHeadline(cue)}</h2>
         <p className="lead">{cupBlurb(cue)}</p>
         <button className="btn solid" onClick={onDone}>
@@ -138,7 +138,7 @@ function TitleMini({ name }: { name: string }) {
   const kind = titleKind(name)
   return (
     <span className={`ct-cup ${kind}`} title={name}>
-      <img src={CUP_IMG[kind]} alt={name} />
+      <img src={CUP_IMG[kind]} alt={name} loading="lazy" decoding="async" />
     </span>
   )
 }
