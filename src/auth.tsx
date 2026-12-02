@@ -24,6 +24,7 @@ import {
   type User,
 } from 'firebase/auth'
 import { careerFromRuns, syncCareer } from './career'
+import { isCloudBlocked, subscribeCloudBlocked } from './cloudError'
 import { loadHall } from './engine'
 import { getFirebase, isFirebaseConfigured } from './firebase'
 import type { CareerStats, RunRecord } from './types'
@@ -35,6 +36,7 @@ type AuthCtx = {
   career: CareerStats
   runs: RunRecord[]
   error: string | null
+  cloudBlocked: boolean
   signInGuest: () => Promise<void>
   signInGoogle: () => Promise<void>
   signInEmail: (email: string, password: string) => Promise<void>
@@ -100,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [career, setCareer] = useState<CareerStats>(() => careerFromRuns(loadHall()))
   const [runs, setRuns] = useState<RunRecord[]>(() => loadHall())
   const [error, setError] = useState<string | null>(null)
+  const [cloudBlocked, setCloudBlocked] = useState(isCloudBlocked)
 
   const apply = useCallback(async (nextUser: User | null, extra?: RunRecord) => {
     const { db } = getFirebase()
@@ -113,7 +116,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const synced = await syncCareer(db, nextUser?.uid ?? null, extra, profile)
     setCareer(synced.career)
     setRuns(synced.runs)
+    setCloudBlocked(isCloudBlocked())
   }, [])
+
+  useEffect(() => subscribeCloudBlocked(() => setCloudBlocked(true)), [])
 
   useEffect(() => {
     const { auth } = getFirebase()
@@ -269,6 +275,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       career,
       runs,
       error,
+      cloudBlocked,
       signInGuest,
       signInGoogle,
       signInEmail,
@@ -285,6 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       career,
       runs,
       error,
+      cloudBlocked,
       signInGuest,
       signInGoogle,
       signInEmail,

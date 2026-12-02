@@ -5,7 +5,8 @@ import {
   getDocs,
   setDoc,
   type Firestore,
-} from 'firebase/firestore'
+} from 'firebase/firestore/lite'
+import { noteCloudFailure } from './cloudError'
 import { loadHall, saveHall } from './engine'
 import type { CareerExit, CareerStats, RunRecord } from './types'
 
@@ -161,7 +162,8 @@ export async function syncCareer(
   let cloud: RunRecord[] = []
   try {
     cloud = await loadCloudRuns(db, uid)
-  } catch {
+  } catch (e) {
+    noteCloudFailure(e)
     cloud = []
   }
   const runs = mergeRuns(local, extra ? [extra, ...cloud] : cloud)
@@ -171,8 +173,8 @@ export async function syncCareer(
   try {
     await Promise.all(missing.map((r) => saveCloudRun(db, uid, r)))
     if (profile) await saveCloudCareer(db, uid, career, profile)
-  } catch {
-    /* offline or rules not set yet */
+  } catch (e) {
+    noteCloudFailure(e)
   }
   return { career, runs }
 }

@@ -7,7 +7,7 @@ import {
   initializeAuth,
   type Auth,
 } from 'firebase/auth'
-import { getFirestore, type Firestore } from 'firebase/firestore'
+import { getFirestore, type Firestore } from 'firebase/firestore/lite'
 
 function env(name: keyof ImportMetaEnv) {
   return String(import.meta.env[name] ?? '')

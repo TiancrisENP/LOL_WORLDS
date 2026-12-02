@@ -44,6 +44,7 @@ export function Hub({
     career,
     runs,
     error,
+    cloudBlocked,
     ready,
     signInGuest,
     signInGoogle,
@@ -210,6 +211,12 @@ export function Hub({
         </form>
       ) : null}
       {error ? <p className="warn">{error}</p> : null}
+      {cloudBlocked ? (
+        <p className="warn">
+          Un bloqueador (uBlock, Brave o antivirus) está cortando Firestore. Permite firestore.googleapis.com en este
+          sitio. Google y la partida siguen aquí; la nube no sincroniza.
+        </p>
+      ) : null}
       {mailNote ? <p className="note">{mailNote}</p> : null}
       {!configured ? (
         <p className="note">

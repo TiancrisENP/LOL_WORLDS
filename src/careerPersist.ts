@@ -1,4 +1,5 @@
-import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore'
+import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore/lite'
+import { noteCloudFailure } from './cloudError'
 import { hydrateCareer, initialCareer, type CareerStage, type CareerState } from './careerSim'
 
 export const CAREER_SIM_VERSION = 1
@@ -166,7 +167,8 @@ export async function loadCloudPlayerSim(db: Firestore, uid: string) {
     const parsed = parseCareerEnvelope((snap.data() as { playerSim?: unknown }).playerSim)
     if (!parsed || !envelopeBelongsTo(parsed, uid)) return null
     return parsed
-  } catch {
+  } catch (e) {
+    noteCloudFailure(e)
     return null
   }
 }
@@ -177,7 +179,8 @@ export async function saveCloudPlayerSim(db: Firestore, uid: string, state: Care
     const envelope = makeCareerEnvelope(uid, state)
     await setDoc(doc(db, 'users', uid), { playerSim: envelope }, { merge: true })
     return true
-  } catch {
+  } catch (e) {
+    noteCloudFailure(e)
     return false
   }
 }
@@ -188,7 +191,8 @@ export async function syncPlayerSim(db: Firestore | null, uid: string | null, st
   let cloud: CareerSaveEnvelope | null = null
   try {
     cloud = await loadCloudPlayerSim(db, uid)
-  } catch {
+  } catch (e) {
+    noteCloudFailure(e)
     cloud = null
   }
   const picked = pickNewerCareer(local, cloud, uid)
