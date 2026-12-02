@@ -190,6 +190,11 @@ function CareerTable({ state }: { state: CareerState }) {
                   </em>
                 ) : null}
                 {log.performance ? <span className="ct-perf">{perfPct(log)}%</span> : null}
+                {log.luck && Math.abs(log.luck) >= 2 ? (
+                  <span className={`ct-luck ${log.luck > 0 ? 'up' : 'down'}`}>
+                    {log.luck > 0 ? 'suerte' : 'mala suerte'}
+                  </span>
+                ) : null}
               </span>
               <span className="ct-stat pj">{log.games}</span>
               <span className="ct-stat">{log.kills}</span>

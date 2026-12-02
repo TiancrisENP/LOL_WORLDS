@@ -107,6 +107,7 @@ export interface SeasonLog {
   deaths: number
   assists: number
   performance: number
+  luck?: number
 }
 
 export interface DecisionOutcome {
@@ -609,11 +610,12 @@ export function perfPct(log: SeasonLog | null | undefined) {
 
 function ageBand(age: number, rng: () => number) {
   const roll = (lo: number, hi: number) => lo + Math.floor(rng() * (hi - lo + 1))
-  if (age <= 20) return roll(1, 2)
-  if (age <= 23) return roll(0, 1)
-  if (age <= 26) return roll(-1, 1)
-  if (age <= 28) return roll(-2, 0)
-  return roll(-3, -1)
+  if (age <= 19) return roll(2, 4)
+  if (age <= 21) return roll(1, 3)
+  if (age <= 23) return roll(1, 2)
+  if (age <= 26) return roll(0, 1)
+  if (age <= 28) return roll(-1, 0)
+  return roll(-2, -1)
 }
 
 export function ovrTax(ovr: number) {
@@ -622,15 +624,52 @@ export function ovrTax(ovr: number) {
   return 0
 }
 
-export function yearGrowth(state: CareerState, perf: number, rng: () => number) {
+export function luckSwing(age: number, rng: () => number) {
+  const r = rng()
+  if (age <= 21) {
+    if (r < 0.45) return 0
+    if (r < 0.65) return 1
+    if (r < 0.78) return 2
+    if (r < 0.92) return -1
+    return -2
+  }
+  if (age <= 26) {
+    if (r < 0.5) return 0
+    if (r < 0.68) return 1
+    if (r < 0.74) return 2
+    if (r < 0.9) return -1
+    return -2
+  }
+  if (r < 0.5) return 0
+  if (r < 0.6) return 1
+  if (r < 0.63) return 2
+  if (r < 0.88) return -1
+  return -2
+}
+
+function luckNote(luck: number | undefined) {
+  if (!luck) return ''
+  if (luck >= 2) return ' · explosión'
+  if (luck === 1) return ' · racha'
+  if (luck === -1) return ' · mala suerte'
+  return ' · año negro'
+}
+
+export function rollYearGrowth(state: CareerState, perf: number, rng: () => number) {
   const ovr = state.you ? careerOvr(state.you) : 70
   let g = ageBand(state.age, rng) - ovrTax(ovr)
-  if (perf >= 0.88) g += 1
-  else if (perf < 0.42) g -= 1
+  if (perf >= 0.76) g += 2
+  else if (perf >= 0.48) g += 1
+  else if (perf < 0.34) g -= 1
   g += state.growthMod ?? 0
   state.growthMod = 0
   if ((state.form ?? 0) <= -2.5) g -= 1
-  return g
+  const luck = luckSwing(state.age, rng)
+  return { delta: g + luck, luck }
+}
+
+export function yearGrowth(state: CareerState, perf: number, rng: () => number) {
+  return rollYearGrowth(state, perf, rng).delta
 }
 
 function settleYearOvr(state: CareerState, log: SeasonLog) {
@@ -639,7 +678,9 @@ function settleYearOvr(state: CareerState, log: SeasonLog) {
   const perf = seasonPerformance(state, log)
   log.performance = perf
   const before = ovrLabel(careerOvr(state.you))
-  applyOvr(state, yearGrowth(state, perf, rng))
+  const rolled = rollYearGrowth(state, perf, rng)
+  applyOvr(state, rolled.delta)
+  log.luck = rolled.luck
   log.ovr = careerOvr(state.you)
   log.ovrDelta = ovrLabel(log.ovr) - before
 }
@@ -1313,13 +1354,14 @@ function finishYear(state: CareerState, log: SeasonLog) {
   if (state.onLoan) state.loanReturn = true
   const signed = log.ovrDelta >= 0 ? `+${log.ovrDelta.toFixed(0)}` : log.ovrDelta.toFixed(0)
   const rend = `${perfPct(log)}%`
+  const luck = luckNote(log.luck)
   if (state.age + 1 >= state.retireAge) {
     advanceYear(state)
     return
   }
   if (!shouldPauseDecision(state)) {
     advanceYear(state)
-    state.recap = `Rendimiento ${rend} · OVR ${signed}. Sigues en ${state.club?.short}. Empieza ${state.year}.`
+    state.recap = `Rendimiento ${rend} · OVR ${signed}${luck}. Sigues en ${state.club?.short}. Empieza ${state.year}.`
     return
   }
   const transfers = shouldOfferTransfers(state) ? transferPool(state) : []
@@ -1327,10 +1369,10 @@ function finishYear(state: CareerState, log: SeasonLog) {
   state.loanOffer = null
   if (transfers.length) {
     state.decisionOptions = []
-    state.recap = `Rendimiento ${rend} · OVR ${signed}. Ventana de traspasos: mismo nivel, o te quedas. Luego off-season de OVR.`
+    state.recap = `Rendimiento ${rend} · OVR ${signed}${luck}. Ventana de traspasos: mismo nivel, o te quedas. Luego off-season de OVR.`
   } else {
     state.decisionOptions = offerDecisions(state)
-    state.recap = `Rendimiento ${rend} · OVR ${signed}. Una decisión para el año que viene.`
+    state.recap = `Rendimiento ${rend} · OVR ${signed}${luck}. Una decisión para el año que viene.`
   }
   state.stage = 'decision'
 }

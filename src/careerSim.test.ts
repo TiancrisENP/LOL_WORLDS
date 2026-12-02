@@ -6,6 +6,7 @@ import {
   hydrateCareer,
   initialCareer,
   msiQualify,
+  luckSwing,
   ovrTax,
   reduceCareer,
   shouldOfferTransfers,
@@ -319,7 +320,7 @@ describe('ovr growth and potential', () => {
     young.age = 18
     young.growthMod = 0
     young.form = 0
-    expect(yearGrowth(young, 0.5, rng)).toBe(1)
+    expect(yearGrowth(young, 0.5, rng)).toBe(3)
 
     const taxed = playing('spring')
     taxed.age = 18
@@ -327,14 +328,51 @@ describe('ovr growth and potential', () => {
     taxed.growthMod = 0
     taxed.form = 0
     expect(ovrTax(careerOvr(taxed.you))).toBe(2)
-    expect(yearGrowth(taxed, 0.5, rng)).toBe(1 - ovrTax(careerOvr(taxed.you)))
+    expect(yearGrowth(taxed, 0.5, rng)).toBe(2 + 1 - ovrTax(careerOvr(taxed.you)))
 
     const boost = playing('spring')
     boost.age = 18
     boost.growthMod = 2
     boost.form = -3
-    expect(yearGrowth(boost, 0.9, rng)).toBe(3)
+    expect(yearGrowth(boost, 0.9, rng)).toBe(5)
     expect(boost.growthMod).toBe(0)
+  })
+
+  it('grows fastest in the earliest years, like a footballer', () => {
+    const rng = () => 0
+    const at = (age: number, ovr = 72) => {
+      const state = playing('spring')
+      state.age = age
+      state.you = you(ovr)
+      state.growthMod = 0
+      state.form = 0
+      return yearGrowth(state, 0.55, rng)
+    }
+    expect(at(18)).toBeGreaterThan(at(21))
+    expect(at(21)).toBeGreaterThan(at(25))
+    expect(at(18)).toBeGreaterThanOrEqual(3)
+    expect(at(21)).toBe(2)
+    expect(at(25)).toBe(1)
+  })
+
+  it('luck can explode or stall a young season', () => {
+    const young = () => {
+      const state = playing('spring')
+      state.age = 18
+      state.you = you(72)
+      state.growthMod = 0
+      state.form = 0
+      return state
+    }
+    const seq = (...values: number[]) => {
+      let i = 0
+      return () => values[i++] ?? 0
+    }
+    expect(luckSwing(18, () => 0)).toBe(0)
+    expect(luckSwing(18, () => 0.7)).toBe(2)
+    expect(luckSwing(18, () => 0.95)).toBe(-2)
+    expect(yearGrowth(young(), 0.55, seq(0, 0.7))).toBe(5)
+    expect(yearGrowth(young(), 0.55, seq(0, 0.95))).toBe(1)
   })
 
   it('clamps stats at 99 and never lowers peak', () => {
