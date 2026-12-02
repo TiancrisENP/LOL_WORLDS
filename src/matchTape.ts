@@ -391,6 +391,32 @@ function isInvolved(ev: SpectatorEvent, id: string) {
   return ev.playerId === id || ev.targetPlayerId === id || Boolean(ev.assistIds?.includes(id))
 }
 
+const RING: Record<Role, { x: number; y: number }> = {
+  TOP: { x: -3.6, y: -4.2 },
+  JGL: { x: -1.4, y: -2.6 },
+  MID: { x: 0.5, y: 0.4 },
+  ADC: { x: 3.5, y: 3.8 },
+  SUP: { x: 2.1, y: 4.4 },
+}
+
+/** Spread involved players around an event so a fight is not a single stacked pin. */
+export function eventDest(ev: SpectatorEvent, actor: PoseActor, duration: number): { x: number; y: number } {
+  if (ev.type === 'move') return phasePoint(ev.t, duration, actor.side, actor.role)
+  const ring = RING[actor.role]
+  const flank = actor.side === 'blue' ? -1 : 1
+  if (ev.type === 'nexus') {
+    return clampMap({ x: ev.to.x + ring.x * 0.45, y: ev.to.y + ring.y * 0.45 })
+  }
+  if (ev.targetPlayerId === actor.id) return clampMap(ev.to)
+  if (ev.playerId === actor.id) {
+    return clampMap({ x: ev.to.x + flank * 2.6 + ring.x * 0.3, y: ev.to.y + ring.y * 0.3 })
+  }
+  if (ev.assistIds?.includes(actor.id)) {
+    return clampMap({ x: ev.to.x + ring.x * 0.9 * flank, y: ev.to.y + ring.y * 0.9 })
+  }
+  return clampMap({ x: ev.to.x + ring.x * 0.55 * flank, y: ev.to.y + ring.y * 0.55 })
+}
+
 function movementOf(ev: SpectatorEvent): MovementType {
   if (ev.type === 'nexus') return 'recall'
   if (ev.type === 'objective' || ev.type === 'structure') return 'objective'
@@ -463,8 +489,9 @@ export function buildPoseTracks(
     ]
     for (const ev of events) {
       if (ev.type === 'caption') continue
+      if (ev.type === 'move' && ev.t < 0.2) continue
       if (ev.type === 'move' || ev.type === 'nexus' || isInvolved(ev, actor.id)) {
-        const dest = ev.type === 'move' ? phasePoint(ev.t, dur, actor.side, actor.role) : ev.to
+        const dest = eventDest(ev, actor, dur)
         frames.push({
           t: Math.min(dur, Math.max(0, ev.t)),
           ...clampMap(dest),
@@ -478,20 +505,56 @@ export function buildPoseTracks(
   return tracks
 }
 
-export function samplePose(frames: PlayerKeyframe[] | undefined, t: number, snap = false): { x: number; y: number } {
-  if (!frames?.length) return { x: 50, y: 50 }
+export type SampledPose = {
+  x: number
+  y: number
+  movementType: MovementType
+  eventId?: string
+}
+
+export function sampleMotion(frames: PlayerKeyframe[] | undefined, t: number, snap = false): SampledPose {
+  if (!frames?.length) return { x: 50, y: 50, movementType: 'hold' }
   const first = frames[0]!
-  if (t <= first.t) return { x: first.x, y: first.y }
+  if (t <= first.t) {
+    return { x: first.x, y: first.y, movementType: first.movementType ?? 'spawn', eventId: first.eventId }
+  }
   const last = frames[frames.length - 1]!
-  if (t >= last.t) return { x: last.x, y: last.y }
+  if (t >= last.t) {
+    return { x: last.x, y: last.y, movementType: last.movementType ?? 'recall', eventId: last.eventId }
+  }
   let i = 0
   while (i + 1 < frames.length && frames[i + 1]!.t <= t) i += 1
   const a = frames[i]!
   const b = frames[i + 1]!
-  if (snap || b.t <= a.t) return clampMap({ x: b.x, y: b.y })
+  const motion = (b.movementType ?? a.movementType ?? 'hold') as MovementType
+  const eventId = b.eventId ?? a.eventId
+  if (snap || b.t <= a.t) return { ...clampMap({ x: b.x, y: b.y }), movementType: motion, eventId }
   const k = (t - a.t) / (b.t - a.t)
   const eased = k * k * (3 - 2 * k)
-  return clampMap(lerpPt(a, b, eased))
+  return { ...clampMap(lerpPt(a, b, eased)), movementType: k < 0.12 ? (a.movementType ?? motion) : motion, eventId }
+}
+
+export function samplePose(frames: PlayerKeyframe[] | undefined, t: number, snap = false): { x: number; y: number } {
+  const pose = sampleMotion(frames, t, snap)
+  return { x: pose.x, y: pose.y }
+}
+
+/** Recent samples for a follow trail. Empty when reduced motion is on. */
+export function poseTrail(
+  frames: PlayerKeyframe[] | undefined,
+  t: number,
+  snap = false,
+  steps = 5,
+  span = 1.35,
+): { x: number; y: number }[] {
+  if (snap || !frames?.length || t <= 0.05) return []
+  const pts: { x: number; y: number }[] = []
+  for (let i = steps; i >= 0; i--) {
+    const ti = t - (span * i) / steps
+    if (ti < 0) continue
+    pts.push(samplePose(frames, ti))
+  }
+  return pts
 }
 
 /** @deprecated use samplePose(buildPoseTracks(...)[id], t) */

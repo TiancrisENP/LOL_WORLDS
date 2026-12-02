@@ -3,7 +3,9 @@ import {
   buildMatchTape,
   buildPoseTracks,
   classifyFlavor,
+  eventDest,
   killScoreAt,
+  sampleMotion,
   samplePose,
   tapeSeed,
   type PoseActor,
@@ -181,6 +183,28 @@ describe('pose tracks', () => {
     const at12 = samplePose(a[id], 12)
     expect(samplePose(a[id], 20)).not.toEqual(at12)
     expect(samplePose(a[id], 12)).toEqual(at12)
+  })
+
+  it('spreads killer and victim around a kill instead of stacking them', () => {
+    const tape = buildMatchTape(result())
+    const kill = tape.events.find((e) => e.type === 'firstBlood' || e.type === 'kill')
+    expect(kill?.playerId).toBeTruthy()
+    expect(kill?.targetPlayerId).toBeTruthy()
+    const killer = actors.find((a) => a.id === kill!.playerId)!
+    const victim = actors.find((a) => a.id === kill!.targetPlayerId)!
+    const a = eventDest(kill!, killer, tape.duration)
+    const b = eventDest(kill!, victim, tape.duration)
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1.5)
+  })
+
+  it('samples movement type from the playhead, not the final score', () => {
+    const tape = buildMatchTape(result())
+    const tracks = buildPoseTracks(tape.events, tape.duration, actors)
+    const start = sampleMotion(tracks[actors[0]!.id], 0)
+    const end = sampleMotion(tracks[actors[0]!.id], tape.duration)
+    expect(start.movementType).toBe('spawn')
+    expect(end.movementType).toBe('recall')
+    expect(start.x).not.toEqual(end.x)
   })
 })
 

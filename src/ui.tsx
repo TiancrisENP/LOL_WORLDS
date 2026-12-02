@@ -203,6 +203,8 @@ function RiftPin({
   delay,
   live,
   follow,
+  motion,
+  eventId,
 }: {
   role: Role
   player?: Player | null
@@ -217,15 +219,18 @@ function RiftPin({
   delay?: number
   live?: boolean
   follow?: boolean
+  motion?: string
+  eventId?: string
 }) {
   const color = ROLE_COLOR[role]
   const compact = size !== 'lg'
   const Tag = onPick ? 'button' : 'div'
   const empty = !player
   const clash = CLASH_SPOT[role]
+  const fx = live && motion && motion !== 'hold' && motion !== 'spawn' && motion !== 'rotate'
   return (
     <Tag
-      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''} ${side ? `side-${side}` : ''} ${you ? 'you' : ''} ${live ? 'live' : ''} ${follow ? 'follow' : ''}`}
+      className={`rift-pin ${empty ? 'empty' : ''} ${size} ${onPick ? 'pick' : ''} ${side ? `side-${side}` : ''} ${you ? 'you' : ''} ${live ? 'live' : ''} ${follow ? 'follow' : ''}${motion ? ` move-${motion}` : ''}`}
       style={
         {
           left: `${x}%`,
@@ -244,6 +249,7 @@ function RiftPin({
         : {})}
       onClick={onPick && !empty && !disabled ? onPick : undefined}
     >
+      {fx ? <i key={`${motion}-${eventId ?? ''}`} className={`pin-fx pin-fx-${motion}`} aria-hidden /> : null}
       {player && !fog ? (
         <Avatar
           name={player.name}
@@ -294,14 +300,17 @@ export function RiftMap({
   clash?: boolean
   clashKey?: string | number
   youId?: string
-  positions?: Partial<Record<string, { x: number; y: number }>>
+  positions?: Partial<Record<string, { x: number; y: number; motion?: string; eventId?: string }>>
   followId?: string
   live?: boolean
   children?: import('react').ReactNode
 }) {
   const vs = Boolean(red)
   const spots = vs ? BLUE_SPOT : SHOW_SPOT
-  const pinAt = (player: Player | null | undefined, fallback: { x: number; y: number }) =>
+  const pinAt = (
+    player: Player | null | undefined,
+    fallback: { x: number; y: number },
+  ): { x: number; y: number; motion?: string; eventId?: string } =>
     player && positions?.[player.id] ? positions[player.id]! : fallback
   return (
     <div
@@ -337,6 +346,8 @@ export function RiftMap({
               delay={i * 0.05}
               live={live}
               follow={Boolean(followId && player?.id === followId)}
+              motion={at.motion}
+              eventId={at.eventId}
               disabled={Boolean(lockedRoles?.[role])}
               onPick={onPick && player ? () => onPick(player) : undefined}
             />
@@ -359,6 +370,8 @@ export function RiftMap({
                   fog={fogRed}
                   live={live}
                   follow={Boolean(followId && player?.id === followId)}
+                  motion={at.motion}
+                  eventId={at.eventId}
                   onPick={onPick && player ? () => onPick(player) : undefined}
                 />
               )

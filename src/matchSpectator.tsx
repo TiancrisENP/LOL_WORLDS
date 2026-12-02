@@ -6,7 +6,8 @@ import {
   destroyedLandmarks,
   eventsUntil,
   killScoreAt,
-  samplePose,
+  poseTrail,
+  sampleMotion,
   type PoseActor,
   type SpectatorEvent,
 } from './matchTape'
@@ -80,12 +81,17 @@ export function MatchSpectator({
     [tape.events, tape.duration, actors],
   )
   const positions = useMemo(() => {
-    const out: Record<string, { x: number; y: number }> = {}
+    const out: Record<string, { x: number; y: number; motion?: string; eventId?: string }> = {}
     for (const actor of actors) {
-      out[actor.id] = samplePose(tracks[actor.id], pb.t, snap)
+      const pose = sampleMotion(tracks[actor.id], pb.t, snap)
+      out[actor.id] = { x: pose.x, y: pose.y, motion: pose.movementType, eventId: pose.eventId }
     }
     return out
   }, [actors, tracks, pb.t, snap])
+  const trail = useMemo(() => {
+    if (!pb.followId) return []
+    return poseTrail(tracks[pb.followId], pb.t, snap)
+  }, [pb.followId, tracks, pb.t, snap])
   const shown = tickerEvents(tape.events, pb.t)
   useEffect(() => {
     const box = tickRef.current
@@ -117,16 +123,24 @@ export function MatchSpectator({
             {LANDMARKS.filter((l) => l.id !== 'herald').map((l) => {
               const dead = down.has(l.id)
               const got = taken(l.id)
-              const cls = `lm lm-${l.kind}${l.side ? ` lm-${l.side}` : ''}${dead ? ' down' : ''}${got ? ' taken' : ''}`
+              const hot = cue?.landmarkId === l.id
+              const cls = `lm lm-${l.kind}${l.side ? ` lm-${l.side}` : ''}${dead ? ' down' : ''}${got ? ' taken' : ''}${hot ? ' hot' : ''}`
               if (l.kind === 'dragon' || l.kind === 'baron') {
                 return <ellipse key={l.id} className={cls} cx={l.x} cy={l.y} rx="4.2" ry="3.2" />
               }
               const r = l.kind === 'nexus' ? 2.4 : l.kind === 'inhib' ? 1.5 : 1.15
               return <circle key={l.id} className={cls} cx={l.x} cy={l.y} r={r} />
             })}
-            {fight ? <circle className="lm-fight" cx={fight.to.x} cy={fight.to.y} r="9" /> : null}
+            {trail.length > 1 ? (
+              <polyline
+                className="lm-trail"
+                points={trail.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ')}
+              />
+            ) : null}
+            {fight ? <circle key={`fight-${fight.id}`} className="lm-fight" cx={fight.to.x} cy={fight.to.y} r="9" /> : null}
             {killLine?.from && killLine.to ? (
               <line
+                key={cue?.id ?? 'shot'}
                 className={`lm-shot ${cue?.team === 'player' ? 'good' : 'bad'}`}
                 x1={killLine.from.x}
                 y1={killLine.from.y}
@@ -137,6 +151,7 @@ export function MatchSpectator({
           </svg>
           {cue ? (
             <div
+              key={cue.id}
               className={`rift-toast ${cue.team} ${cue.type}`}
               style={{ left: `${cue.to.x}%`, top: `${Math.max(8, cue.to.y - 8)}%` }}
               role="status"

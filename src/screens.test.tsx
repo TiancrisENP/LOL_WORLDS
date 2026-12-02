@@ -156,6 +156,15 @@ describe('SeriesScreen live desk', () => {
     expect(screen.getByRole('button', { name: '1x' })).toBeInTheDocument()
   })
 
+  it('renders live pin motion classes after skip', () => {
+    const state = seriesAt('live')
+    const { container } = render(<SeriesScreen state={state} dispatch={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Saltar simulación/i }))
+    expect(container.querySelector('.rift-tactics')).toBeTruthy()
+    expect(container.querySelector('.rift-pin.live.move-recall')).toBeTruthy()
+    expect(container.querySelector('.pin-fx-recall')).toBeTruthy()
+  })
+
   it('does not advance the series from pause, speed or skip', () => {
     const state = seriesAt('live')
     const dispatch = vi.fn()
