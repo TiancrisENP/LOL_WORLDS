@@ -1,0 +1,12 @@
+---
+description: React UI, responsive design, accessibility, and user experience conventions.
+globs: ["src/**/*.{tsx,jsx,css,scss}"]
+alwaysApply: false
+---
+- Follow existing visual tokens, components, routing, and styling conventions.
+- Design loading, empty, error, offline, success, and permission-denied states.
+- Use semantic HTML, accessible names, visible focus, sufficient contrast, and reduced-motion support.
+- Validate mobile and desktop layouts.
+- Keep game calculations out of presentational components.
+- Clean up subscriptions/listeners and avoid stale async state updates.
+- Avoid new UI dependencies unless necessary.

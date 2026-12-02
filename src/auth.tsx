@@ -130,8 +130,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           await linkWithPopup(auth.currentUser, provider)
           return
-        } catch {
-          /* already linked or popup closed — fall through to sign-in */
+        } catch (e) {
+          setError(authMessage(e))
+          return
         }
       }
       await signInWithPopup(auth, provider)
@@ -155,11 +156,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await linkWithCredential(auth.currentUser, EmailAuthProvider.credential(mail, password))
           return
         } catch (e) {
-          const code = typeof e === 'object' && e && 'code' in e ? String((e as { code: string }).code) : ''
-          if (code !== 'auth/email-already-in-use' && code !== 'auth/credential-already-in-use') {
-            setError(authMessage(e))
-            return
-          }
+          setError(authMessage(e))
+          return
         }
       }
       await signInWithEmailAndPassword(auth, mail, password)

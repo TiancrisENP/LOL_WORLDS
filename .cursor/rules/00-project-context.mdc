@@ -1,0 +1,13 @@
+---
+description: Core project context and non-negotiable engineering rules for LOL_WORLDS / Mayhem DLE.
+alwaysApply: true
+---
+- Verify source before assuming behavior. README describes React + TypeScript + Vite, Firebase Auth/Firestore, local-browser fallback, and Vercel; preserve these unless explicitly asked otherwise.
+- Keep the current stack. Do not introduce a backend, database, state library, UI framework, or major dependency without a documented need and approval.
+- This is a fan-made League of Legends Worlds project; do not imply Riot affiliation or invent official data/APIs/assets/rules.
+- Preserve player progress and backward compatibility. Never reset saves or run destructive migrations without explicit approval.
+- Separate domain/game rules from React presentation and Firebase SDK integration.
+- Treat browser state as user-controlled; enforce authorization in Firestore rules, not only UI.
+- Vite `VITE_*` values are public. Never expose Admin/service-account credentials.
+- Prefer incremental changes. Run available lint, typecheck, tests, and build; report actual results only.
+- Do not deploy, modify production Firebase rules/data, or run destructive commands without explicit approval.

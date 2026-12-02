@@ -1,0 +1,11 @@
+---
+description: Verification requirements before considering a feature or release complete.
+alwaysApply: false
+---
+- Add/update tests for gameplay rules, persistence, auth edge cases, and regressions.
+- Verify guest and authenticated modes, local fallback, reload persistence, and account switching when affected.
+- Discover and run existing lint, typecheck, test, and build scripts from package.json.
+- Check browser runtime errors and responsive behavior where tools exist.
+- Never claim checks passed unless actually run.
+- Document env variable names only, never secret values.
+- Do not deploy or change production Firebase configuration without explicit approval.

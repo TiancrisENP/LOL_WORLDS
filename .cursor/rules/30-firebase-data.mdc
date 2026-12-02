@@ -1,0 +1,12 @@
+---
+description: Firebase Authentication, Firestore persistence, account linking, and local fallback conventions.
+globs: ["src/**/*.{ts,tsx}", "firestore.rules", ".env.example"]
+alwaysApply: false
+---
+- Preserve local fallback when Firebase config is absent unless explicitly asked otherwise.
+- Model anonymous, authenticated, linked, signed-out, and loading states explicitly.
+- Clean up auth listeners and Firestore subscriptions.
+- Enforce ownership and least privilege in Firestore rules; default deny unsupported paths.
+- Validate document shape and restrict mutable fields. UI checks are not authorization.
+- Never expose Firebase Admin/service-account credentials in browser code or Vite variables.
+- Test permitted and denied access using synthetic data.

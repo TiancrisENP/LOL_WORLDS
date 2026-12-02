@@ -1,0 +1,12 @@
+---
+description: Rules for game mechanics, roster logic, scoring, campaign progression, and player saves.
+globs: ["src/**/*.{ts,tsx}"]
+alwaysApply: false
+---
+- Inspect existing domain types and gameplay flow before implementing mechanics.
+- Keep scoring, roster validation, progression, and transitions in pure TypeScript modules where practical.
+- Centralize balance values and explain changes to difficulty, rewards, scoring, and progression.
+- Enforce invariants: valid roster composition, campaign state, no duplicate rewards, and no impossible values.
+- Make repeatable actions idempotent where appropriate.
+- Add deterministic unit tests and regression tests.
+- Version persisted save data when schema changes require migration; preserve old saves.

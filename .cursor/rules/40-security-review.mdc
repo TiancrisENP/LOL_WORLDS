@@ -1,0 +1,12 @@
+---
+description: Security expectations for client code, Firebase rules, browser storage, and deployment.
+alwaysApply: false
+---
+- Assume browser code, localStorage, requests, and client-calculated game values can be manipulated.
+- Do not trust client-submitted scores, rewards, ownership, roles, or progression for shared/competitive integrity.
+- Check authorization at document/resource level; prevent cross-user reads and writes.
+- Prevent XSS and unsafe HTML; validate external URLs before navigation.
+- Treat all `VITE_*` variables as public configuration.
+- Do not log tokens, session material, personal data, or secrets.
+- Never weaken rules or headers to bypass a failing feature.
+- Keep security audits read-only unless remediation is explicitly requested.

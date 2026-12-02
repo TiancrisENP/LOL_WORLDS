@@ -1114,19 +1114,47 @@ export function initialCareer(seed = Date.now()): CareerState {
   }
 }
 
-function hydrateCareer(state: CareerState) {
+export function hydrateCareer(state: CareerState) {
+  if (!state.stage) state.stage = 'idle'
+  if (state.seed == null || !Number.isFinite(state.seed)) state.seed = Date.now()
+  if (state.you === undefined) state.you = null
+  if (state.potential == null || !Number.isFinite(state.potential)) state.potential = 99
+  if (state.peak == null || !Number.isFinite(state.peak)) state.peak = 0
+  if (state.age == null || !Number.isFinite(state.age)) state.age = 18
+  if (state.year == null || !Number.isFinite(state.year)) state.year = 2026
+  if (state.retireAge == null || !Number.isFinite(state.retireAge) || state.retireAge < 18) state.retireAge = 30
+  if (!state.region) state.region = 'LCK'
+  if (state.jersey == null || !Number.isFinite(state.jersey)) state.jersey = 7
+  if (state.club === undefined) state.club = null
+  if (!state.teammates) state.teammates = []
+  if (!state.legends) state.legends = []
+  if (state.legendIndex == null || !Number.isFinite(state.legendIndex)) state.legendIndex = 0
+  if (!state.stolen) state.stolen = {}
+  if (!state.offers) state.offers = []
+  if (!state.titles) state.titles = []
+  if (!state.history) state.history = []
+  if (state.lastSeason === undefined) state.lastSeason = null
+  if (state.form == null || !Number.isFinite(state.form)) state.form = 0
+  if (!state.msi) state.msi = []
+  if (state.msiIndex == null || !Number.isFinite(state.msiIndex)) state.msiIndex = 0
+  if (!state.worlds) state.worlds = []
+  if (state.worldsIndex == null || !Number.isFinite(state.worldsIndex)) state.worldsIndex = 0
+  if (!state.decisionOptions) state.decisionOptions = []
+  if (!state.transferOffers) state.transferOffers = []
   if (state.loanOffer === undefined) state.loanOffer = null
   if (state.homeClub === undefined) state.homeClub = null
   if (state.onLoan == null) state.onLoan = false
   if (state.loanReturn == null) state.loanReturn = false
-  if (state.minutesMod == null) state.minutesMod = 0
-  if (state.growthMod == null) state.growthMod = 0
-  if (state.cupCue === undefined) state.cupCue = null
-  if (state.spinCue === undefined) state.spinCue = null
-  if (state.yearsAtClub == null) {
+  if (state.minutesMod == null || !Number.isFinite(state.minutesMod)) state.minutesMod = 0
+  if (state.growthMod == null || !Number.isFinite(state.growthMod)) state.growthMod = 0
+  if (state.yearsAtClub == null || !Number.isFinite(state.yearsAtClub)) {
     const short = state.club?.short
     state.yearsAtClub = short ? Math.max(1, state.history.filter((h) => h.orgShort === short).length) : 0
   }
+  if (state.recap == null) state.recap = ''
+  if (state.verdict == null) state.verdict = ''
+  if (state.cupCue === undefined) state.cupCue = null
+  if (state.spinCue === undefined) state.spinCue = null
 }
 
 export type CareerAction =
@@ -1144,6 +1172,7 @@ export type CareerAction =
   | { type: 'RETIRE' }
   | { type: 'DISMISS_CUP' }
   | { type: 'DISMISS_SPIN' }
+  | { type: 'RESUME'; state: CareerState }
   | { type: 'TO_HUB' }
 
 function raiseCup(state: CareerState, name: string) {
@@ -1458,8 +1487,15 @@ export function reduceCareer(state: CareerState, action: CareerAction): CareerSt
       s.cupCue = null
       return s
     }
-    case 'TO_HUB':
-      return initialCareer()
+    case 'RESUME': {
+      const next = structuredClone(action.state)
+      hydrateCareer(next)
+      return next
+    }
+    case 'TO_HUB': {
+      s.stage = 'idle'
+      return s
+    }
     default:
       return s
   }
