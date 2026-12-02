@@ -13,10 +13,13 @@ import {
   clubRoleOf,
   outcomeTone,
   ovrDeltaLabel,
+  msiQualifyHint,
   ovrLabel,
   perfPct,
   seasonPerformance,
   seriesNeed,
+  swissRecord,
+  worldsQualifyHint,
   sliceLayout,
   spinToDeg,
   wheelGradient,
@@ -431,8 +434,8 @@ function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: Car
       <h2>{spring ? 'Simula el split de primavera' : 'Simula el split de verano'}</h2>
       <p className="lead">
         {spring
-          ? '18 partidas de liga. Si acabas arriba, MSI es temporada propia y se juega mapa a mapa. El OVR se cierra al terminar el año, según el % de rendimiento.'
-          : `Spring fue ${last?.spring.finish ?? '—'}${last?.msi ? ` · MSI ${last.msi}` : ''}${livePct != null ? ` · rend ${livePct}%` : ''}. Un Summer fuerte te mete en Worlds.`}
+          ? `18 partidas de liga. ${msiQualifyHint()} El OVR se cierra al terminar el año, según el % de rendimiento.`
+          : `Spring fue ${last?.spring.finish ?? '—'}${last?.msi ? ` · MSI ${last.msi}` : ''}${livePct != null ? ` · rend ${livePct}%` : ''}. ${worldsQualifyHint(state.region)}`}
       </p>
       <div className="row" style={{ marginTop: 14 }}>
         <button className="btn solid" onClick={() => dispatch({ type: 'SIM_SPLIT' })}>
@@ -479,18 +482,23 @@ function IntlDesk({
   if (!series) return null
   const need = seriesNeed(series)
   const mapNo = series.playerScore + series.enemyScore + 1
+  const swiss = kind === 'worlds' ? swissRecord(list) : null
   return (
     <div className="panel">
       <YouCard state={state} />
       <CareerTable state={state} />
       <div className="kicker" style={{ marginTop: 16 }}>
         {kind === 'msi' ? 'MSI' : 'Worlds'} {state.year}
+        {swiss && series.id.startsWith('swiss') ? ` · Swiss ${swiss.wins}-${swiss.losses}` : ''}
       </div>
       <h2>
         {series.label} vs {series.opponent}
       </h2>
       <p className="lead">
         Bo{series.bestOf} · mapa {mapNo} · primero a {need}. El plan vale para este mapa, no para toda la serie.
+        {series.id.startsWith('swiss')
+          ? ' Swiss: 3 victorias a cuartos, 3 derrotas fuera. El 2-2 es Bo3.'
+          : ''}
       </p>
       <SeriesPath list={list} index={index} />
       <div className="scoreboard">
@@ -618,7 +626,7 @@ function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: C
       ) : null}
       <p className="note">
         {market
-          ? 'Como en Copero: ofertas del mismo nivel. Quedarte también cuenta. El mercado abre cada cuatro años.'
+          ? 'Como en Copero: ofertas del mismo nivel. Quedarte también cuenta. El mercado abre cada cuatro años; después tiras la ruleta de OVR.'
           : 'Tres decisiones. Cada una es una ruleta: ves las % de subir, quedarte o bajar OVR.'}
       </p>
       {market ? (
