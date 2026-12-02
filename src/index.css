@@ -1283,6 +1283,39 @@ button:focus-visible {
   gap: 8px;
 }
 .hub-career-cta { width: 100%; }
+.club-roster {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.club-roster-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.club-roster-slot b {
+  font-size: 10px;
+  font-weight: 600;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ivory);
+}
+.club-roster-empty {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px dashed rgba(232, 227, 213, 0.28);
+  display: grid;
+  place-items: center;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
 .rite-strip {
   display: flex;
   gap: 18px;

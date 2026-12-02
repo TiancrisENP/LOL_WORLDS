@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import {
+  CAREER_CLUBS,
   CAREER_REGIONS,
   CAREER_STATS,
   CLUB_ROLE_LABEL,
@@ -35,8 +36,9 @@ import {
   type SpinCue,
   type WorldsSeries,
 } from './careerSim'
+import { applyRosterNames, prefetchClubRosters, useClubRoster } from './clubRoster'
 import { cupImage, cupKindClass } from './cups'
-import { REGION_LABEL, ROLE_LABEL, STYLE_LABEL } from './data'
+import { REGION_LABEL, ROLE_LABEL, ROLES, STYLE_LABEL } from './data'
 import { Avatar, CopyTextButton, Crest, RiftMap, RolePickMap, useRiftClash } from './ui'
 import type { Region, Role, Style } from './types'
 
@@ -375,6 +377,9 @@ function Legends({ state, dispatch }: { state: CareerState; dispatch: (a: Career
 }
 
 function Offer({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
+  useEffect(() => {
+    void prefetchClubRosters(state.offers)
+  }, [state.offers])
   return (
     <div className="panel">
       <YouCard state={state} />
@@ -383,6 +388,7 @@ function Offer({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAc
         Draft de cantera
       </div>
       <h2>Tres clubes te quieren</h2>
+      <p className="note">Plantillas actuales de Leaguepedia, wiki de fans. No es un dato oficial.</p>
       <div className="grid-3" style={{ marginTop: 12 }}>
         {state.offers.map((c) => (
           <ClubOffer
@@ -393,6 +399,24 @@ function Offer({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAc
           />
         ))}
       </div>
+    </div>
+  )
+}
+
+function ClubRosterLine({ club }: { club: CareerClub }) {
+  const roster = useClubRoster(club)
+  return (
+    <div className="club-roster">
+      {ROLES.map((role) => (
+        <span key={role} className="club-roster-slot">
+          {roster?.[role] ? (
+            <Avatar name={roster[role]!} role={role} teamShort={club.short} compact round />
+          ) : (
+            <span className="club-roster-empty">{role}</span>
+          )}
+          <b>{roster?.[role] ?? '—'}</b>
+        </span>
+      ))}
     </div>
   )
 }
@@ -408,20 +432,29 @@ function ClubOffer({ club, ovr, onPick }: { club: CareerClub; ovr: number; onPic
       <p className="note">
         {club.short} · plantilla {club.power} · rol previsto {slot.toLowerCase()}
       </p>
+      <ClubRosterLine club={club} />
     </button>
   )
 }
 
 function SeasonDesk({ state, dispatch }: { state: CareerState; dispatch: (a: CareerAction) => void }) {
   const you = state.you
+  const live = useClubRoster(state.club)
   if (!you || !state.club) return null
   const spring = state.stage === 'spring' || state.stage === 'season'
   const last = state.lastSeason
   const midYear = last && last.year === state.year && last.performance === 0
   const livePct = midYear ? Math.round(seasonPerformance(state, last) * 100) : null
+  const blue = applyRosterNames(live, careerBlueSide(state), you, state.club, state.year)
   return (
     <div className="panel">
       <YouCard state={state} />
+      <div className="rift-wrap match">
+        <RiftMap blue={blue} size="md" youId={you.id} />
+        <div className="rift-legend">
+          <span className="blue">{state.club.short} · plantilla actual</span>
+        </div>
+      </div>
       <CareerTable state={state} />
       <div className="kicker" style={{ marginTop: 16 }}>
         {spring ? `${state.region} Spring ${state.year}` : `${state.region} Summer ${state.year}`}
@@ -477,13 +510,20 @@ function IntlDesk({
   const { clash, play, busy } = useRiftClash()
   const list = kind === 'msi' ? state.msi : state.worlds
   const index = kind === 'msi' ? state.msiIndex : state.worldsIndex
-  const series = list[index]
+  const series = list[index] ?? null
+  const oppClub =
+    (series &&
+      (CAREER_CLUBS.find((c) => c.short === series.oppShort) ??
+        CAREER_CLUBS.find((c) => c.name === series.opponent))) ||
+    null
+  const liveBlue = useClubRoster(state.club)
+  const liveRed = useClubRoster(oppClub)
   if (!series) return null
   const need = seriesNeed(series)
   const mapNo = series.playerScore + series.enemyScore + 1
   const swiss = kind === 'worlds' ? swissRecord(list) : null
-  const blue = careerBlueSide(state)
-  const red = careerOppSide(series, state.year)
+  const blue = applyRosterNames(liveBlue, careerBlueSide(state), state.you, state.club, state.year)
+  const red = applyRosterNames(liveRed, careerOppSide(series, state.year), null, oppClub, state.year)
   const playMap = (plan: CareerPlan) => {
     play(() =>
       dispatch({

@@ -558,6 +558,46 @@ async function resolveTeamLogos(teams: TeamRef[]) {
   }
 }
 
+export type WikiRosterRow = { team: string; id: string; role: string }
+
+const STARTER_ROLE_WHERE = '(Role="Top" OR Role="Jungle" OR Role="Mid" OR Role="Bot" OR Role="Support")'
+
+function ignOf(row: Record<string, string>) {
+  const id = row.ID?.trim()
+  if (id) return id
+  return (row.Player ?? '').replace(/\s*\([^)]*\)\s*$/, '').trim()
+}
+
+/** Current starter-lane rows from Leaguepedia Players. Batched to stay under the wiki rate limit. */
+export async function fetchTeamRosterRows(teams: string[]): Promise<{ rows: WikiRosterRow[]; failed: boolean }> {
+  const unique = [...new Set(teams.map((t) => t.trim()).filter(Boolean))]
+  const out: WikiRosterRow[] = []
+  let failed = false
+  for (let i = 0; i < unique.length; i += 5) {
+    const chunk = unique.slice(i, i + 5)
+    const teamClause = chunk.map((t) => `Team="${t.replaceAll('"', '')}"`).join(' OR ')
+    try {
+      const json = await wikiJson({
+        action: 'cargoquery',
+        tables: 'Players',
+        fields: 'ID,Player,Team,Role',
+        where: `${STARTER_ROLE_WHERE} AND (${teamClause})`,
+        limit: '80',
+      })
+      for (const row of json.cargoquery ?? []) {
+        const id = ignOf(row.title)
+        const team = row.title.Team?.trim() ?? ''
+        const role = row.title.Role?.trim() ?? ''
+        if (id && team && role) out.push({ team, id, role })
+      }
+    } catch {
+      failed = true
+    }
+    if (i + 5 < unique.length) await new Promise((r) => setTimeout(r, 900))
+  }
+  return { rows: out, failed }
+}
+
 export async function prefetchTeamLogos(teams: TeamRef[]) {
   teamQueue.push(...teams.filter((t) => t.name))
   if (!teamFlush) {
