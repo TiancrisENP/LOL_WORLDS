@@ -599,7 +599,7 @@ function OvrRoulette({ cue, onDone }: { cue: SpinCue; onDone: () => void }) {
             </button>
           </>
         ) : (
-          <p className="note">Subes, te quedas o bajas. Las probabilidades ya las viste.</p>
+          <p className="note">Como Copero: subes o bajas. Las % ya las viste.</p>
         )}
       </div>
     </div>
@@ -629,7 +629,7 @@ function DecisionDesk({ state, dispatch }: { state: CareerState; dispatch: (a: C
       <p className="note">
         {market
           ? 'Como en Copero: ofertas del mismo nivel. Quedarte también cuenta. El mercado abre cada cuatro años; después tiras la ruleta de OVR.'
-          : 'Tres decisiones. Cada una es una ruleta: ves las % de subir, quedarte o bajar OVR.'}
+          : 'Tres decisiones. Cada ruleta es como Copero: solo subes o bajas OVR.'}
       </p>
       {market ? (
         <div className="grid-3" style={{ marginTop: 12 }}>

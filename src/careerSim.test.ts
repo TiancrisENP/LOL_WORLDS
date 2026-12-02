@@ -195,6 +195,22 @@ describe('market years still get OVR decisions', () => {
     expect(next.transferOffers).toEqual([])
     expect(next.decisionOptions).toHaveLength(3)
   })
+
+  it('each off-season roulette only goes up or down', () => {
+    const state = playing('decision')
+    state.decisionOptions = []
+    const next = reduceCareer(state, { type: 'STAY' })
+    expect(next.decisionOptions.length).toBeGreaterThan(0)
+    for (const d of next.decisionOptions) {
+      expect(d.outcomes).toHaveLength(2)
+      const [a, b] = d.outcomes
+      expect(a && b).toBeTruthy()
+      expect([a!.ovr, b!.ovr].some((n) => n > 0)).toBe(true)
+      expect([a!.ovr, b!.ovr].some((n) => n < 0)).toBe(true)
+      expect(d.outcomes.every((o) => o.ovr !== 0)).toBe(true)
+      expect(d.outcomes.reduce((sum, o) => sum + o.chance, 0)).toBeCloseTo(1, 5)
+    }
+  })
 })
 
 describe('career worlds swiss', () => {

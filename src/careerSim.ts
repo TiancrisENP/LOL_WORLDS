@@ -896,13 +896,16 @@ function rollIndex(outcomes: DecisionOutcome[], rng: () => number) {
   return Math.max(0, outcomes.length - 1)
 }
 
-function odds(up: number, flat: number, down: number, extra?: Partial<DecisionOutcome>[]): DecisionOutcome[] {
-  const rows: DecisionOutcome[] = [
-    { label: extra?.[0]?.label ?? 'Subes', chance: up, ovr: extra?.[0]?.ovr ?? 1, ...extra?.[0] },
-    { label: extra?.[1]?.label ?? 'Nada', chance: flat, ovr: extra?.[1]?.ovr ?? 0, ...extra?.[1] },
-    { label: extra?.[2]?.label ?? 'Bajas', chance: down, ovr: extra?.[2]?.ovr ?? -1, ...extra?.[2] },
+function odds(
+  upChance: number,
+  extra?: { up?: Partial<DecisionOutcome>; down?: Partial<DecisionOutcome> },
+): DecisionOutcome[] {
+  const up = extra?.up ?? {}
+  const down = extra?.down ?? {}
+  return [
+    { label: 'Subes +1', ovr: 1, ...up, chance: upChance },
+    { label: 'Bajas -1', ovr: -1, ...down, chance: Math.max(0, Number((1 - upChance).toFixed(4))) },
   ]
-  return rows.filter((o) => o.chance > 0)
 }
 
 function decisionPool(state: CareerState): CareerDecision[] {
@@ -912,147 +915,140 @@ function decisionPool(state: CareerState): CareerDecision[] {
       id: 'awards',
       prize: true,
       title: 'Gala All-Pro',
-      blurb: 'Votos, clips y stage. Casi nunca salta el premio gordo, pero está en la ruleta.',
-      outcomes: [
-        { label: 'Fenómeno +5', chance: 0.04, ovr: 5, form: 1.4, stat: 'mentality' },
-        { label: 'All-Pro +4', chance: 0.08, ovr: 4, form: 0.8 },
-        { label: 'Mención +1', chance: 0.33, ovr: 1 },
-        { label: 'Ni nominado', chance: 0.35, ovr: 0 },
-        { label: 'Bochorno -1', chance: 0.2, ovr: -1, form: -0.5 },
-      ],
+      blurb: 'Votos, clips y stage. Como Copero: subes o bajas, sin quedarte en medio.',
+      outcomes: odds(0.62, {
+        up: { label: 'All-Pro +1', stat: 'mentality', form: 0.6 },
+        down: { label: 'Bochorno -1', form: -0.5 },
+      }),
     },
     {
       id: 'bootcamp',
       prize: true,
       title: 'Bootcamp de 6 semanas',
-      blurb: 'Campo coreano. Lo normal es +1; de vez en cuando rompes el techo.',
-      outcomes: [
-        { label: 'Desbloqueo +4', chance: 0.07, ovr: 4, stat: 'mechanics' },
-        { label: 'Mecánicas +1', chance: 0.43, ovr: 1, stat: 'mechanics' },
-        { label: 'Estancado', chance: 0.35, ovr: 0 },
-        { label: 'Overtraining -1', chance: 0.15, ovr: -1, form: -0.4 },
-      ],
+      blurb: 'Campo coreano. La ruleta solo tiene dos caras: pegas o te pasas.',
+      outcomes: odds(0.68, {
+        up: { label: 'Mecánicas +1', stat: 'mechanics' },
+        down: { label: 'Overtraining -1', form: -0.4 },
+      }),
     },
     {
       id: 'soloq',
       prize: true,
       title: 'SoloQ hasta las 4',
-      blurb: `Grind de ${ROLE_LABEL[role]}. Challenger de verdad es raro; elo inflado no.`,
-      outcomes: [
-        { label: 'Challenger +5', chance: 0.03, ovr: 5, stat: 'laning' },
-        { label: 'Racha +4', chance: 0.07, ovr: 4, stat: 'laning' },
-        { label: 'Lane +1', chance: 0.3, ovr: 1, stat: 'laning' },
-        { label: 'Elo inflado', chance: 0.35, ovr: 0 },
-        { label: 'Hábitos malos -1', chance: 0.25, ovr: -1 },
-      ],
+      blurb: `Grind de ${ROLE_LABEL[role]}. Challenger o hábitos malos; no hay elo inflado.`,
+      outcomes: odds(0.58, {
+        up: { label: 'Lane +1', stat: 'laning' },
+        down: { label: 'Hábitos malos -1' },
+      }),
     },
     {
       id: 'skip',
       prize: true,
       title: 'Saltar scrims',
-      blurb: 'Reset de oro o guerra con el staff. Puede ser +5 o −2.',
-      outcomes: [
-        { label: 'Genio +5', chance: 0.04, ovr: 5, form: 1.4 },
-        { label: 'Reset +4', chance: 0.08, ovr: 4, form: 1 },
-        { label: 'Nadie se entera', chance: 0.28, ovr: 0 },
-        { label: 'Multa y banco -2', chance: 0.6, ovr: -2, minutes: -3, form: -1.2 },
-      ],
+      blurb: 'Reset de oro o guerra con el staff. +4 o −2, nada en medio.',
+      outcomes: odds(0.26, {
+        up: { label: 'Reset +4', ovr: 4, form: 1 },
+        down: { label: 'Multa y banco -2', ovr: -2, minutes: -3, form: -1.2 },
+      }),
     },
     {
       id: 'rest',
       title: 'Vacaciones limpias',
-      blurb: 'Cero ranked. El cuerpo agradece; el server no te espera.',
-      outcomes: odds(0.2, 0.7, 0.1, [{ label: 'Vuelves fresco +1', form: 1.4 }, { label: 'Descansas', form: 1.6 }, { label: 'Te oxidaste -1', form: -0.4 }]),
+      blurb: 'Cero ranked. El cuerpo agradece o el server no te espera.',
+      outcomes: odds(0.55, {
+        up: { label: 'Vuelves fresco +1', form: 1.4 },
+        down: { label: 'Te oxidaste -1', form: -0.4 },
+      }),
     },
     {
       id: 'film',
       title: 'Film study con el coach',
-      blurb: 'Horas de VOD. A veces clicás un patrón que vale un salto.',
-      outcomes: [
-        { label: 'Click +4', chance: 0.06, ovr: 4, stat: 'macro' },
-        { label: 'Macro +1', chance: 0.49, ovr: 1, stat: 'macro' },
-        { label: 'Sin click', chance: 0.3, ovr: 0 },
-        { label: 'Parálisis -1', chance: 0.15, ovr: -1 },
-      ],
+      blurb: 'Horas de VOD. Clicás el patrón o te paralizas.',
+      outcomes: odds(0.7, {
+        up: { label: 'Macro +1', stat: 'macro' },
+        down: { label: 'Parálisis -1' },
+      }),
     },
     {
       id: 'scrim',
       title: '5v5 a muerte',
-      blurb: 'Bloque extra contra un mid-tier. Tilteo o teamfight de verdad.',
-      outcomes: [
-        { label: 'Bestia +4', chance: 0.06, ovr: 4, stat: 'teamfight' },
-        { label: 'Fight +1', chance: 0.39, ovr: 1, stat: 'teamfight', form: -0.2 },
-        { label: 'Tablas', chance: 0.3, ovr: 0 },
-        { label: 'Tilt -1', chance: 0.25, ovr: -1, form: -0.8 },
-      ],
+      blurb: 'Bloque extra contra un mid-tier. Teamfight o tilt.',
+      outcomes: odds(0.6, {
+        up: { label: 'Fight +1', stat: 'teamfight', form: -0.2 },
+        down: { label: 'Tilt -1', form: -0.8 },
+      }),
     },
     {
       id: 'start',
       title: 'Pelear el puesto',
-      blurb: 'Le pides al coach más mapas. O te ganas el XI o te fricen.',
-      outcomes: [
-        { label: 'Dueño +4', chance: 0.05, ovr: 4, minutes: 4, stat: 'mentality' },
-        { label: 'Titular +1', chance: 0.4, ovr: 1, minutes: 3, stat: 'mentality' },
-        { label: 'Sigue igual', chance: 0.25, ovr: 0 },
-        { label: 'Conflicto -1', chance: 0.3, ovr: -1, minutes: -2, form: -0.8 },
-      ],
+      blurb: 'Le pides al coach más mapas. Titular o conflicto.',
+      outcomes: odds(0.58, {
+        up: { label: 'Titular +1', minutes: 3, stat: 'mentality' },
+        down: { label: 'Conflicto -1', minutes: -2, form: -0.8 },
+      }),
     },
     {
       id: 'gym',
       title: 'Gym y sueño',
-      blurb: 'Horario de pro. Poco glamour, menos lesiones… o una lumbares.',
-      outcomes: odds(0.5, 0.4, 0.1, [{ label: 'Cuerpo +1', stat: 'mentality', form: 0.6 }, { label: 'Rutina' }, { label: 'Molestia -1', form: -0.6 }]),
+      blurb: 'Horario de pro. Cuerpo a punto o una lumbar.',
+      outcomes: odds(0.7, {
+        up: { label: 'Cuerpo +1', stat: 'mentality', form: 0.6 },
+        down: { label: 'Molestia -1', form: -0.6 },
+      }),
     },
     {
       id: 'stream',
       title: 'Contenido y marca',
-      blurb: 'Clips, face-cam, sponsors. El club mira el reloj.',
-      outcomes: odds(0.35, 0.4, 0.25, [{ label: 'Marca +1', stat: 'mentality' }, { label: 'Ruido' }, { label: 'El coach se cabrea -1', form: -0.5 }]),
+      blurb: 'Clips y face-cam. El club mira el reloj.',
+      outcomes: odds(0.55, {
+        up: { label: 'Marca +1', stat: 'mentality' },
+        down: { label: 'El coach se cabrea -1', form: -0.5 },
+      }),
     },
     {
       id: 'night',
       title: 'Noche de ranked con amigos',
       blurb: 'Desconectar o tiltear el server. Ruleta de verdad.',
-      outcomes: odds(0.15, 0.35, 0.5, [{ label: 'Cabeza fría +1', form: 0.8 }, { label: 'Sin daño' }, { label: 'Resaca de elo -1', form: -1 }]),
+      outcomes: odds(0.32, {
+        up: { label: 'Cabeza fría +1', form: 0.8 },
+        down: { label: 'Resaca de elo -1', form: -1 },
+      }),
     },
     {
       id: 'champs',
       title: 'Abrir el pool de champs',
       blurb: 'Dos picks nuevos para el meta. Flex o int en scrim.',
-      outcomes: [
-        { label: 'Meta slave +4', chance: 0.06, ovr: 4, stat: 'mechanics' },
-        { label: 'Pool +1', chance: 0.44, ovr: 1, stat: 'mechanics' },
-        { label: 'Sigue el OTP', chance: 0.35, ovr: 0 },
-        { label: 'Int de laboratorio -1', chance: 0.15, ovr: -1 },
-      ],
+      outcomes: odds(0.68, {
+        up: { label: 'Pool +1', stat: 'mechanics' },
+        down: { label: 'Int de laboratorio -1' },
+      }),
     },
     {
       id: 'mental',
       title: 'Coach mental',
-      blurb: 'Sesiones cortas. O cierras la racha o te pones filosófico.',
-      outcomes: odds(0.45, 0.45, 0.1, [{ label: 'Mental +1', stat: 'mentality', form: 0.8 }, { label: 'Hablar por hablar' }, { label: 'Sobrepensar -1' }]),
+      blurb: 'Sesiones cortas. Cierras la racha o te pones filosófico.',
+      outcomes: odds(0.68, {
+        up: { label: 'Mental +1', stat: 'mentality', form: 0.8 },
+        down: { label: 'Sobrepensar -1' },
+      }),
     },
     {
       id: 'vod-enemy',
       title: 'Estudiar al rival',
-      blurb: 'Tres series del primer seed. Ventaja de draft o te vuelves predecible.',
-      outcomes: [
-        { label: 'Leído +4', chance: 0.05, ovr: 4, stat: 'macro' },
-        { label: 'Macro +1', chance: 0.45, ovr: 1, stat: 'macro' },
-        { label: 'Info tibia', chance: 0.35, ovr: 0 },
-        { label: 'Te leen -1', chance: 0.15, ovr: -1 },
-      ],
+      blurb: 'Tres series del primer seed. Ventaja de draft o te leen.',
+      outcomes: odds(0.68, {
+        up: { label: 'Macro +1', stat: 'macro' },
+        down: { label: 'Te leen -1' },
+      }),
     },
     {
       id: 'duo',
       title: 'Duo con el companion',
-      blurb: 'Synergy de calle. O encajáis o os peleáis por el lado.',
-      outcomes: [
-        { label: 'Telepatía +4', chance: 0.05, ovr: 4, stat: 'teamfight', form: 0.8 },
-        { label: 'Química +1', chance: 0.43, ovr: 1, stat: 'teamfight', form: 0.5 },
-        { label: 'Normal', chance: 0.32, ovr: 0 },
-        { label: 'Vestuario frío -1', chance: 0.2, ovr: -1, form: -0.6 },
-      ],
+      blurb: 'Synergy de calle. Encajáis o os peleáis por el lado.',
+      outcomes: odds(0.64, {
+        up: { label: 'Química +1', stat: 'teamfight', form: 0.5 },
+        down: { label: 'Vestuario frío -1', form: -0.6 },
+      }),
     },
   ]
 }
@@ -1081,11 +1077,10 @@ function offerDecisions(state: CareerState): CareerDecision[] {
         title: `Cesión a ${loan.short}`,
         blurb: `Un año de minutos en plantilla ${loan.power}. La ruleta decide si encajas. Luego vuelves a ${club.short}.`,
         loan: true,
-        outcomes: odds(0.55, 0.3, 0.15, [
-          { label: 'Encajas +1', minutes: 2, growth: 1 },
-          { label: 'Año puente', minutes: 1 },
-          { label: 'No encajas -1', form: -0.5 },
-        ]),
+        outcomes: odds(0.7, {
+          up: { label: 'Encajas +1', minutes: 2, growth: 1 },
+          down: { label: 'No encajas -1', form: -0.5 },
+        }),
       },
       ...keptPrize,
       ...fill,
