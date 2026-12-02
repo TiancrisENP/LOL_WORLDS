@@ -284,6 +284,18 @@ describe('invalid transitions', () => {
     expect(state.matchQueue).toEqual([])
   })
 
+  it('RESUME hydrates a saved campaign and clears spinning', () => {
+    const saved = patched(11)
+    saved.spinning = true
+    saved.seasonKda = undefined as unknown as GameState['seasonKda']
+    const next = reduce(initialState(1), { type: 'RESUME', state: saved })
+    expect(next.stage).toBe('patch')
+    expect(next.spinning).toBe(false)
+    expect(next.seasonKda).toEqual({})
+    expect(rosterList(next).length).toBe(5)
+    expect(next.seed).toBe(11)
+  })
+
   it('reaches quarters after a 3-2 Swiss', () => {
     let state = reduce(patched(19), { type: 'ACK_PATCH' })
     state.needsPlayin = false

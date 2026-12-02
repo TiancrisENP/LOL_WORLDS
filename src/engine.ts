@@ -357,6 +357,87 @@ export function initialState(seed = Date.now()): GameState {
   }
 }
 
+const STAGES: ReadonlySet<Stage> = new Set([
+  'hub',
+  'setup',
+  'draftTeam',
+  'draftPlayer',
+  'coach',
+  'bootcamp',
+  'patch',
+  'draw',
+  'playin',
+  'swiss',
+  'knockout',
+  'eliminated',
+  'champion',
+])
+
+function finiteNumber(value: unknown, fallback: number) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+/** Fill missing GM fields so an older save can resume. */
+export function hydrateGameState(input: GameState): GameState {
+  const raw = structuredClone(input)
+  const seed = finiteNumber(raw.seed, Date.now())
+  const base = initialState(seed)
+  const next: GameState = { ...base, ...raw, seed }
+  if (!STAGES.has(next.stage)) next.stage = 'hub'
+  if (next.difficulty !== 'classic' && next.difficulty !== 'veteran' && next.difficulty !== 'chaos') {
+    next.difficulty = 'classic'
+  }
+  next.spinning = false
+  next.teamName = typeof raw.teamName === 'string' && raw.teamName ? raw.teamName : base.teamName
+  next.teamTag = typeof raw.teamTag === 'string' && raw.teamTag ? raw.teamTag : base.teamTag
+  next.color = typeof raw.color === 'string' && raw.color ? raw.color : base.color
+  next.identity = raw.identity ?? base.identity
+  next.rerolls = finiteNumber(raw.rerolls, base.rerolls)
+  next.rerollsStart = finiteNumber(raw.rerollsStart, base.rerollsStart)
+  next.coachRerolls = finiteNumber(raw.coachRerolls, base.coachRerolls)
+  next.draftRound = finiteNumber(raw.draftRound, base.draftRound)
+  next.roster = raw.roster && typeof raw.roster === 'object' ? raw.roster : {}
+  next.usedTeamIds = Array.isArray(raw.usedTeamIds) ? raw.usedTeamIds : []
+  next.offeredTeams = Array.isArray(raw.offeredTeams) ? raw.offeredTeams : []
+  next.offeredCoaches = Array.isArray(raw.offeredCoaches) ? raw.offeredCoaches : []
+  next.bootcampOptions = Array.isArray(raw.bootcampOptions) ? raw.bootcampOptions : []
+  next.bootcampLog = Array.isArray(raw.bootcampLog) ? raw.bootcampLog : []
+  next.swissLog = Array.isArray(raw.swissLog) ? raw.swissLog : []
+  next.matchQueue = Array.isArray(raw.matchQueue) ? raw.matchQueue : []
+  next.path = Array.isArray(raw.path) ? raw.path : []
+  next.form = raw.form && typeof raw.form === 'object' ? raw.form : {}
+  next.seasonKda = raw.seasonKda && typeof raw.seasonKda === 'object' ? raw.seasonKda : {}
+  next.bonuses = {
+    synergy: finiteNumber(raw.bonuses?.synergy, 0),
+    mental: finiteNumber(raw.bonuses?.mental, 0),
+    macro: finiteNumber(raw.bonuses?.macro, 0),
+    early: finiteNumber(raw.bonuses?.early, 0),
+    pool: finiteNumber(raw.bonuses?.pool, 0),
+    clutch: finiteNumber(raw.bonuses?.clutch, 0),
+    regionEdge:
+      raw.bonuses?.regionEdge && typeof raw.bonuses.regionEdge === 'object' ? { ...raw.bonuses.regionEdge } : {},
+  }
+  next.fatigue = finiteNumber(raw.fatigue, 0)
+  next.timeoutsLeft = finiteNumber(raw.timeoutsLeft, base.timeoutsLeft)
+  next.prestige = finiteNumber(raw.prestige, 0)
+  next.worldsSeed = finiteNumber(raw.worldsSeed, base.worldsSeed)
+  next.swissWins = finiteNumber(raw.swissWins, 0)
+  next.swissLosses = finiteNumber(raw.swissLosses, 0)
+  next.bootcampDay = finiteNumber(raw.bootcampDay, 1)
+  next.needsPlayin = Boolean(raw.needsPlayin)
+  next.currentMatch = raw.currentMatch ?? null
+  next.selectedDraftTeam = raw.selectedDraftTeam ?? null
+  next.coach = raw.coach ?? null
+  next.patch = raw.patch ?? null
+  next.mvp = typeof raw.mvp === 'string' ? raw.mvp : ''
+  next.recap = typeof raw.recap === 'string' ? raw.recap : ''
+  return next
+}
+
+export function isGameStage(value: unknown): value is Stage {
+  return typeof value === 'string' && STAGES.has(value as Stage)
+}
+
 function rngOf(state: GameState) {
   state.seed = (state.seed + 0x9e3779b9) >>> 0
   return mulberry32(state.seed)
@@ -1360,6 +1441,7 @@ export type Action =
   | { type: 'TIMEOUT' }
   | { type: 'ADVANCE' }
   | { type: 'ACK_SERIES' }
+  | { type: 'RESUME'; state: GameState }
   | { type: 'TO_HUB' }
 
 export function reduce(state: GameState, action: Action): GameState {
@@ -1588,6 +1670,9 @@ export function reduce(state: GameState, action: Action): GameState {
       if (series?.phase !== 'done') return s
       advanceFromSeries(s)
       return s
+    }
+    case 'RESUME': {
+      return hydrateGameState(action.state)
     }
     case 'TO_HUB': {
       const keep = initialState()

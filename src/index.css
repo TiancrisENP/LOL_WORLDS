@@ -1466,22 +1466,104 @@ button:focus-visible {
   margin-top: 4px;
   align-items: start;
 }
-.hub-portal-career {
-  border-color: rgba(80, 199, 213, 0.35);
-}
 .hub-portal {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   border: 1px solid var(--line-gold);
   border-radius: 12px;
   padding: 18px 18px 16px;
-  background: var(--surface);
+  background: var(--navy);
   text-align: left;
+  box-shadow: var(--shadow-void);
+}
+.hub-portal-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.hub-portal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(9, 13, 22, 0.28) 0%, rgba(9, 13, 22, 0.52) 34%, rgba(17, 26, 43, 0.86) 68%, rgba(9, 13, 22, 0.94) 100%);
+}
+.hub-portal-career {
+  border-color: rgba(80, 199, 213, 0.45);
+  box-shadow: var(--shadow-void), inset 0 0 0 1px rgba(80, 199, 213, 0.12);
+}
+.hub-portal-career .hub-portal-cover {
+  object-position: 58% 16%;
+  opacity: 0.88;
+  transform: scale(1.18);
+  transform-origin: 58% 72%;
+}
+.hub-portal-career::after {
+  background:
+    linear-gradient(180deg, rgba(9, 13, 22, 0.14) 0%, rgba(9, 13, 22, 0.20) 16%, rgba(17, 26, 43, 0.52) 46%, rgba(9, 13, 22, 0.80) 72%, rgba(9, 13, 22, 0.90) 100%),
+    linear-gradient(118deg, rgba(80, 199, 213, 0.12), transparent 52%);
+}
+.hub-portal-career > .hub-portal-body > .kicker {
+  color: var(--cyan);
+}
+.hub-portal-campaign {
+  box-shadow: var(--shadow-void), inset 0 0 0 1px rgba(200, 169, 106, 0.12);
+}
+.hub-portal-campaign .hub-portal-cover {
+  inset: 0;
+  height: 100%;
+  object-position: 50% 28%;
+  opacity: 0.64;
+  transform: scale(1.12);
+  transform-origin: 50% 22%;
+}
+.hub-portal-campaign::after {
+  background:
+    linear-gradient(180deg, rgba(9, 13, 22, 0.04) 0%, rgba(17, 26, 43, 0.14) 22%, rgba(9, 13, 22, 0.38) 52%, rgba(9, 13, 22, 0.66) 100%),
+    linear-gradient(118deg, rgba(200, 169, 106, 0.12), transparent 54%);
+}
+.hub-portal-body {
+  position: relative;
+  z-index: 2;
 }
 .hub-portal h2 {
   font-size: 22px;
   color: var(--gold);
   margin: 0 0 8px;
+  text-shadow: 0 2px 18px rgba(9, 13, 22, 0.85);
 }
-.hub-portal .lead { margin: 0 0 14px; }
+.hub-portal .lead {
+  margin: 0 0 14px;
+  color: var(--ivory);
+  text-shadow: 0 1px 12px rgba(9, 13, 22, 0.8);
+}
+.hub-portal .career-card {
+  background: rgba(9, 13, 22, 0.5);
+  border-color: rgba(232, 227, 213, 0.12);
+}
+.hub-portal-career .career-card {
+  border-color: rgba(80, 199, 213, 0.22);
+}
+.hub-portal .btn.ghost {
+  background: rgba(9, 13, 22, 0.55);
+  border-color: rgba(232, 227, 213, 0.22);
+}
+.hub-portal input,
+.hub-portal select {
+  background: rgba(9, 13, 22, 0.62);
+  border-color: rgba(232, 227, 213, 0.16);
+}
+.hub-portal .note {
+  color: var(--ivory-dim);
+}
 .hub-career-stats {
   grid-template-columns: 1fr 1fr;
   margin: 0 0 14px;
@@ -2067,6 +2149,16 @@ footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   .auth-actions { width: 100%; }
   .auth-actions .btn { flex: 1 1 auto; }
   .hub-desk { grid-template-columns: 1fr; }
+  .hub-portal-career .hub-portal-cover {
+    object-position: 58% 14%;
+    transform: scale(1.22);
+    transform-origin: 58% 74%;
+  }
+  .hub-portal-campaign .hub-portal-cover {
+    object-position: 50% 22%;
+    transform: scale(1.06);
+    transform-origin: 50% 18%;
+  }
   .hall-item { flex-direction: column; align-items: flex-start; }
   .hub-cta-row { width: 100%; }
   .hub-cta-row .btn { flex: 1 1 10rem; }
@@ -2089,6 +2181,16 @@ footer.hint { margin-top: 16px; color: var(--muted); font-size: 12px; }
   .exit-pill { min-width: 48px; padding: 6px; }
   .rift { max-width: 100%; }
   .hub-cta .btn { flex-basis: 100%; }
+  .hub-portal-career .hub-portal-cover {
+    object-position: 55% 10%;
+    transform: scale(1.36);
+    transform-origin: 55% 80%;
+  }
+  .hub-portal-campaign .hub-portal-cover {
+    object-position: 50% 18%;
+    transform: scale(1.04);
+    transform-origin: 50% 16%;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -66,6 +66,24 @@ describe('Hub states', () => {
     expect(onCareer).toHaveBeenCalledTimes(1)
   })
 
+  it('offers continue when a GM campaign save is waiting', async () => {
+    const user = userEvent.setup()
+    const onContinue = vi.fn()
+    render(
+      <Hub
+        onStart={() => {}}
+        onCareer={() => {}}
+        campaignSave
+        campaignStage="Draft · Equipo"
+        onContinueCampaign={onContinue}
+      />,
+    )
+    expect(screen.getByText(/campaña guardada/i)).toBeInTheDocument()
+    expect(screen.getByText(/Draft · Equipo/)).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Continuar campaña' })[0])
+    expect(onContinue).toHaveBeenCalledTimes(1)
+  })
+
   it('offers a new career beside continue when a save exists', async () => {
     const user = userEvent.setup()
     const onCareer = vi.fn()

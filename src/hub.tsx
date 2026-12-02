@@ -21,12 +21,18 @@ export function Hub({
   onStart,
   onCareer,
   onNewCareer,
+  onContinueCampaign,
   careerSave = false,
+  campaignSave = false,
+  campaignStage,
 }: {
   onStart: (v: { name: string; tag: string; color: string; identity: Style; difficulty: Difficulty }) => void
   onCareer: () => void
   onNewCareer?: () => void
+  onContinueCampaign?: () => void
   careerSave?: boolean
+  campaignSave?: boolean
+  campaignStage?: string
 }) {
   const {
     configured,
@@ -225,65 +231,87 @@ export function Hub({
             Nueva carrera
           </button>
         ) : null}
-        <a className="btn ghost" href="#hub-campaign-title">
-          Nueva campaña
-        </a>
+        {campaignSave ? (
+          <button className="btn solid" onClick={() => onContinueCampaign?.()}>
+            Continuar campaña
+          </button>
+        ) : (
+          <a className="btn ghost" href="#hub-campaign-title">
+            Nueva campaña
+          </a>
+        )}
       </div>
 
       <div className="hub-desk">
         <section className="hub-portal hub-portal-career" aria-labelledby="hub-career-title">
-          <div className="kicker">Carrera</div>
-          <h2 id="hub-career-title">Simulador de carrera</h2>
-          <p className="lead">
-            {careerSave
-              ? 'Tienes una temporada guardada. Continúa donde la dejaste o empieza otra desde cero.'
-              : 'Tú eres el jugador: región, lane, Spring, MSI, Summer y Worlds.'}
-          </p>
-          <div className="career-grid hub-career-stats">
-            <div className="career-card">
-              <div className="kicker">Racha</div>
-              <div className="career-num">{career.streak}</div>
-              <div className="meta">copas seguidas · récord {career.bestStreak}</div>
-            </div>
-            <div className="career-card">
-              <div className="kicker">Copas</div>
-              <div className="career-num">{career.trophies}</div>
-              <div className="meta">
-                {career.runs} campañas · mejor {career.bestFinish ? EXIT_LABEL[career.bestFinish] : '—'}
+          <img className="hub-portal-cover" src="/hub-career.jpg" alt="" decoding="async" draggable={false} />
+          <div className="hub-portal-body">
+            <div className="kicker">Carrera</div>
+            <h2 id="hub-career-title">Simulador de carrera</h2>
+            <p className="lead">
+              {careerSave
+                ? 'Tienes una temporada guardada. Continúa donde la dejaste o empieza otra desde cero.'
+                : 'Tú eres el jugador: región, lane, Spring, MSI, Summer y Worlds.'}
+            </p>
+            <div className="career-grid hub-career-stats">
+              <div className="career-card">
+                <div className="kicker">Racha</div>
+                <div className="career-num">{career.streak}</div>
+                <div className="meta">copas seguidas · récord {career.bestStreak}</div>
+              </div>
+              <div className="career-card">
+                <div className="kicker">Copas</div>
+                <div className="career-num">{career.trophies}</div>
+                <div className="meta">
+                  {career.runs} campañas · mejor {career.bestFinish ? EXIT_LABEL[career.bestFinish] : '—'}
+                </div>
+              </div>
+              <div className="career-card wide">
+                <div className="kicker">¿Dónde te quedaste?</div>
+                <div className="exit-row">
+                  {EXIT_ORDER.map((id) => (
+                    <div key={id} className={`exit-pill ${career.exits[id] ? 'on' : ''}`}>
+                      <b>{career.exits[id]}</b>
+                      <span>{EXIT_LABEL[id]}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-            <div className="career-card wide">
-              <div className="kicker">¿Dónde te quedaste?</div>
-              <div className="exit-row">
-                {EXIT_ORDER.map((id) => (
-                  <div key={id} className={`exit-pill ${career.exits[id] ? 'on' : ''}`}>
-                    <b>{career.exits[id]}</b>
-                    <span>{EXIT_LABEL[id]}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="hub-career-actions">
-            <button
-              className={careerSave ? 'btn solid hub-career-cta' : 'btn ghost hub-career-cta'}
-              onClick={() => onCareer()}
-            >
-              {careerSave ? 'Continuar temporada' : 'Entrar al circuito'}
-            </button>
-            {careerSave ? (
-              <button className="btn ghost hub-career-cta" onClick={() => onNewCareer?.()}>
-                Nueva carrera
+            <div className="hub-career-actions">
+              <button
+                className={careerSave ? 'btn solid hub-career-cta' : 'btn ghost hub-career-cta'}
+                onClick={() => onCareer()}
+              >
+                {careerSave ? 'Continuar temporada' : 'Entrar al circuito'}
               </button>
-            ) : null}
+              {careerSave ? (
+                <button className="btn ghost hub-career-cta" onClick={() => onNewCareer?.()}>
+                  Nueva carrera
+                </button>
+              ) : null}
+            </div>
           </div>
         </section>
 
-        <section className="hub-portal" aria-labelledby="hub-campaign-title">
-          <div className="kicker">Campaña GM</div>
-          <h2 id="hub-campaign-title">Nueva campaña</h2>
-          <p className="lead">Arma el roster, sobrevive el bootcamp y lleva el club a Worlds.</p>
-          <div className="form">
+        <section className="hub-portal hub-portal-campaign" aria-labelledby="hub-campaign-title">
+          <img className="hub-portal-cover" src="/hub-campaign.png" alt="" decoding="async" draggable={false} />
+          <div className="hub-portal-body">
+            <div className="kicker">Campaña GM</div>
+            <h2 id="hub-campaign-title">{campaignSave ? 'Campaña Worlds' : 'Nueva campaña'}</h2>
+            <p className="lead">
+              {campaignSave
+                ? `Tienes una campaña guardada${campaignStage ? ` · ${campaignStage}` : ''}. Continúa el draft o empieza otra desde cero.`
+                : 'Arma el roster, sobrevive el bootcamp y lleva el club a Worlds.'}
+            </p>
+            {campaignSave ? (
+              <div className="hub-career-actions" style={{ marginBottom: 16 }}>
+                <button className="btn solid hub-career-cta" onClick={() => onContinueCampaign?.()}>
+                  Continuar campaña
+                </button>
+              </div>
+            ) : null}
+            <div className="form">
             <div className="grid-2">
               <label>
                 Nombre
@@ -336,8 +364,9 @@ export function Hub({
                   : 'Clásico es el Worlds de exhibición: rivales creíbles, 3 rerolls y 2 timeouts para corregir.'}
             </p>
             <button className="btn solid" onClick={() => onStart({ name, tag, color, identity, difficulty })}>
-              Entrar al draft
+              {campaignSave ? 'Nueva campaña' : 'Entrar al draft'}
             </button>
+            </div>
           </div>
         </section>
       </div>

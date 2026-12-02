@@ -11,7 +11,17 @@ import {
   syncPlayerSim,
 } from './careerPersist'
 import { initialCareer, reduceCareer, type CareerAction } from './careerSim'
+import { initialState, reduce, stageLabel, type Action } from './engine'
 import { getFirebase } from './firebase'
+import {
+  adoptUnownedLocalGm,
+  confirmStartNewGm,
+  loadLocalGm,
+  saveCloudGmCampaign,
+  saveLocalGm,
+  shouldPersistGm,
+  syncGmCampaign,
+} from './gmPersist'
 import { Hub } from './hub'
 import type { Difficulty, Style } from './types'
 
@@ -37,14 +47,15 @@ function ScreenFallback() {
 function AppShell() {
   const { user, ready } = useAuth()
   const [career, careerDispatch] = useReducer(reduceCareer, undefined, initialCareer)
-  const [gmSetup, setGmSetup] = useState<GmSetup | null>(null)
+  const [gm, gmDispatch] = useReducer(reduce, undefined, initialState)
   const [slotReady, setSlotReady] = useState(false)
   const inCareer = career.stage !== 'idle'
-  const inGm = Boolean(gmSetup) && !inCareer
+  const inGm = gm.stage !== 'hub' && !inCareer
   const stageRef = useRef(career.stage)
   const loadedUid = useRef<string | null | undefined>(undefined)
   const pendingOpen = useRef(false)
   const pendingNew = useRef(false)
+  const pendingGm = useRef<GmSetup | 'continue' | null>(null)
   const uid = user?.uid ?? null
   const isAnonymous = Boolean(user?.isAnonymous)
 
@@ -62,12 +73,19 @@ function AppShell() {
     setSlotReady(false)
     void (async () => {
       const { db } = getFirebase()
-      if (uid && isAnonymous) adoptUnownedLocalCareer(uid)
+      if (uid && isAnonymous) {
+        adoptUnownedLocalCareer(uid)
+        adoptUnownedLocalGm(uid)
+      }
       await syncPlayerSim(db, uid)
+      await syncGmCampaign(db, uid)
       if (cancelled) return
       loadedUid.current = uid
       setSlotReady(true)
-      if (!sameSlot) careerDispatch({ type: 'TO_HUB' })
+      if (!sameSlot) {
+        careerDispatch({ type: 'TO_HUB' })
+        gmDispatch({ type: 'TO_HUB' })
+      }
     })()
     return () => {
       cancelled = true
@@ -87,6 +105,19 @@ function AppShell() {
     return () => window.clearTimeout(timer)
   }, [career, uid, ready, slotReady])
 
+  useEffect(() => {
+    if (!ready || !slotReady) return
+    if (!shouldPersistGm(gm)) return
+    saveLocalGm(uid, gm)
+    if (!uid) return
+    const { db } = getFirebase()
+    if (!db) return
+    const timer = window.setTimeout(() => {
+      void saveCloudGmCampaign(db, uid, gm)
+    }, 500)
+    return () => window.clearTimeout(timer)
+  }, [gm, uid, ready, slotReady])
+
   const runCareer = useCallback(
     (action: CareerAction) => {
       if (action.type === 'BEGIN' && !confirmStartNewCareer(uid)) return
@@ -96,43 +127,96 @@ function AppShell() {
     [uid, career, slotReady],
   )
 
+  const runGm = useCallback(
+    (action: Action) => {
+      if (action.type === 'TO_HUB' && slotReady && shouldPersistGm(gm)) saveLocalGm(uid, gm)
+      gmDispatch(action)
+    },
+    [uid, gm, slotReady],
+  )
+
+  const parkGm = useCallback(() => {
+    runGm({ type: 'TO_HUB' })
+  }, [runGm])
+
   const openCareer = useCallback(() => {
     if (!ready || !slotReady) {
       pendingOpen.current = true
       pendingNew.current = false
+      pendingGm.current = null
       return
     }
     pendingOpen.current = false
-    setGmSetup(null)
+    parkGm()
     const saved = loadLocalCareer(uid) ?? (isAnonymous ? loadLocalCareer(null) : null)
     if (saved && shouldPersistCareer(saved)) {
       careerDispatch({ type: 'RESUME', state: saved })
       return
     }
     runCareer({ type: 'BEGIN' })
-  }, [uid, isAnonymous, runCareer, ready, slotReady])
+  }, [uid, isAnonymous, runCareer, ready, slotReady, parkGm])
 
   const startNewCareer = useCallback(() => {
     if (!ready || !slotReady) {
       pendingNew.current = true
       pendingOpen.current = false
+      pendingGm.current = null
       return
     }
     pendingNew.current = false
-    setGmSetup(null)
+    parkGm()
     runCareer({ type: 'BEGIN' })
-  }, [ready, slotReady, runCareer])
+  }, [ready, slotReady, runCareer, parkGm])
+
+  const continueGm = useCallback(() => {
+    if (!ready || !slotReady) {
+      pendingGm.current = 'continue'
+      pendingOpen.current = false
+      pendingNew.current = false
+      return
+    }
+    pendingGm.current = null
+    runCareer({ type: 'TO_HUB' })
+    const saved = loadLocalGm(uid) ?? (isAnonymous ? loadLocalGm(null) : null)
+    if (saved && shouldPersistGm(saved)) gmDispatch({ type: 'RESUME', state: saved })
+  }, [ready, slotReady, uid, isAnonymous, runCareer])
+
+  const startGm = useCallback(
+    (setup: GmSetup) => {
+      if (!ready || !slotReady) {
+        pendingGm.current = setup
+        pendingOpen.current = false
+        pendingNew.current = false
+        return
+      }
+      pendingGm.current = null
+      if (!confirmStartNewGm(uid)) return
+      runCareer({ type: 'TO_HUB' })
+      gmDispatch({
+        type: 'NEW_RUN',
+        name: setup.name,
+        tag: setup.tag,
+        color: setup.color,
+        identity: setup.identity,
+        difficulty: setup.difficulty,
+      })
+    },
+    [ready, slotReady, uid, runCareer],
+  )
 
   useEffect(() => {
     if (!ready || !slotReady) return
     if (pendingNew.current) startNewCareer()
     else if (pendingOpen.current) openCareer()
-  }, [ready, slotReady, openCareer, startNewCareer])
+    else if (pendingGm.current === 'continue') continueGm()
+    else if (pendingGm.current) startGm(pendingGm.current)
+  }, [ready, slotReady, openCareer, startNewCareer, continueGm, startGm])
 
-  const closeGm = useCallback(() => setGmSetup(null), [])
-  const careerSave = shouldPersistCareer(
-    slotReady ? (loadLocalCareer(uid) ?? (isAnonymous ? loadLocalCareer(null) : null)) : null,
-  )
+  const savedCareer = slotReady ? (loadLocalCareer(uid) ?? (isAnonymous ? loadLocalCareer(null) : null)) : null
+  const savedGm = slotReady ? (loadLocalGm(uid) ?? (isAnonymous ? loadLocalGm(null) : null)) : null
+  const careerSave = shouldPersistCareer(savedCareer)
+  const campaignSave = shouldPersistGm(savedGm)
+  const campaignStage = savedGm ? stageLabel(savedGm.stage) : undefined
 
   return (
     <>
@@ -155,7 +239,7 @@ function AppShell() {
               className="btn ghost"
               onClick={() => {
                 if (inCareer) runCareer({ type: 'TO_HUB' })
-                else closeGm()
+                else runGm({ type: 'TO_HUB' })
               }}
             >
               Abandonar
@@ -169,9 +253,9 @@ function AppShell() {
           </Suspense>
         ) : null}
 
-        {inGm && gmSetup ? (
+        {inGm ? (
           <Suspense fallback={<ScreenFallback />}>
-            <GmMode setup={gmSetup} onHub={closeGm} />
+            <GmMode state={gm} dispatch={runGm} />
           </Suspense>
         ) : null}
 
@@ -180,9 +264,10 @@ function AppShell() {
             onCareer={openCareer}
             onNewCareer={startNewCareer}
             careerSave={careerSave}
-            onStart={(v) => {
-              setGmSetup(v)
-            }}
+            campaignSave={campaignSave}
+            campaignStage={campaignStage}
+            onContinueCampaign={continueGm}
+            onStart={startGm}
           />
         ) : null}
 

@@ -73,6 +73,15 @@ export function fullRoster(): Partial<Record<Role, Player>> {
   return roster
 }
 
+export function playingGm(stage: GameState['stage'] = 'draftTeam', seed = 9): GameState {
+  const state = initialState(seed)
+  state.stage = stage
+  state.teamName = 'Mayhem'
+  state.teamTag = 'MYM'
+  if (stage !== 'hub' && stage !== 'setup' && stage !== 'draftTeam') state.roster = fullRoster()
+  return state
+}
+
 export function patchedState(seed = 9): GameState {
   const state = initialState(seed)
   state.stage = 'patch'
